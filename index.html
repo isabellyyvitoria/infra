@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Analisador de logs no navegador: importe ou cole registros, classifique erros, filtre e exporte um relatório. Nenhum dado sai do seu aparelho.">
   <title>Analisador de Logs</title>
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
   <div class="barra-topo">
@@ -17,23 +17,59 @@
     <p class="frase">Transformando registros técnicos em informações mais claras para quem precisa investigar.</p>
     <p class="nota">Cole ou importe um arquivo de log. A análise é feita no seu navegador e o arquivo não é enviado para nenhum servidor.</p>
 
-    <fieldset class="secao">
-      <legend>Enviar o log</legend>
+    <fieldset class="secao secao-entrada">
+      <legend>Colocar seu log</legend>
       <p class="estado-linha">Situação: <span id="estado-entrada">carregando exemplo fictício</span></p>
+      <p class="entrada-intro">Escolha <strong>uma</strong> das duas formas. Não precisa fazer as duas.</p>
 
-      <div id="area-soltar" class="area-soltar">
-        <p class="rotulo-arquivo"><strong>Arquivo (.log, .txt ou .json):</strong></p>
-        <label class="botao-arquivo" for="arquivo-log">Escolher arquivo</label>
-        <input id="arquivo-log" class="arquivo-oculto" type="file" accept=".log,.txt,.json,text/plain,application/json">
-        <p id="nome-arquivo" class="nome-arquivo">Nenhum arquivo selecionado</p>
-        <span class="nota">Você também pode arrastar o arquivo para esta caixa. Limite: 5 MB e 50.000 linhas.</span>
+      <div class="formas-entrada">
+        <section class="forma-entrada" aria-labelledby="titulo-arquivo">
+          <p class="forma-numero">Opção 1</p>
+          <h3 id="titulo-arquivo">Enviar um arquivo</h3>
+          <p class="forma-explicacao">Use quando o log já estiver salvo no celular ou no computador.</p>
+
+          <div id="area-soltar" class="area-soltar">
+            <p id="texto-arrastar" class="texto-arrastar"><strong>Arraste o arquivo para cá</strong><span>ou toque no botão grande abaixo</span></p>
+            <input id="arquivo-log" class="arquivo-oculto" type="file" accept=".log,.txt,.json,.ndjson,text/plain,application/json,application/x-ndjson">
+            <label id="botao-arquivo" class="botao-arquivo" for="arquivo-log">Selecionar arquivo</label>
+            <p class="limite-arquivo">Até 5 MB. A análise lê até 50.000 linhas.</p>
+          </div>
+
+          <div id="arquivo-selecionado" class="arquivo-selecionado oculto" aria-live="polite">
+            <p class="arquivo-pronto">Arquivo selecionado</p>
+            <p id="nome-arquivo" class="nome-arquivo"></p>
+            <p id="detalhes-arquivo" class="detalhes-arquivo"></p>
+            <div class="arquivo-acoes">
+              <label class="botao-trocar" for="arquivo-log">Trocar arquivo</label>
+              <button id="botao-remover-arquivo" type="button">Remover arquivo</button>
+            </div>
+          </div>
+
+          <div class="formatos" aria-label="Formatos de arquivo aceitos">
+            <p><strong>Quais arquivos servem?</strong></p>
+            <ul>
+              <li><strong>.log</strong><span>arquivo de registro de um sistema</span></li>
+              <li><strong>.txt</strong><span>texto comum com as linhas do log</span></li>
+              <li><strong>.json</strong><span>registros organizados em campos</span></li>
+            </ul>
+            <p class="nota-formatos">Não sabe qual é? Selecione o arquivo mesmo assim: se não servir, a página avisa sem apagar sua análise.</p>
+          </div>
+        </section>
+
+        <section class="forma-entrada" aria-labelledby="titulo-colar">
+          <p class="forma-numero">Opção 2</p>
+          <h3 id="titulo-colar">Colar o texto</h3>
+          <p class="forma-explicacao">Use quando você copiou só um trecho do log de outro lugar.</p>
+          <button id="botao-colar" class="botao-colar" type="button">Colar da área de transferência</button>
+          <p class="nota-colar">Se o navegador bloquear esse botão, toque na caixa abaixo, segure e escolha <strong>Colar</strong>.</p>
+          <label class="rotulo-campo" for="texto-log"><strong>Texto do log</strong></label>
+          <textarea id="texto-log" rows="9" spellcheck="false" placeholder="Cole as linhas aqui. Exemplo:&#10;2026-12-29 18:04:11 ERROR [api] Falha ao conectar no banco de dados&#10;2026-12-29 18:04:13 WARN [auth] Tentativa de login recusada"></textarea>
+          <p class="nota-colar">Depois de colar manualmente, toque em <strong>Analisar texto colado</strong>.</p>
+        </section>
       </div>
 
-      <label class="rotulo-campo" for="texto-log"><strong>Ou cole o conteúdo do log:</strong></label>
-      <textarea id="texto-log" rows="9" spellcheck="false" placeholder="2026-12-29 18:04:11 ERROR [api] Falha ao conectar no banco de dados&#10;2026-12-29 18:04:13 WARN [auth] Tentativa de login recusada para usuario@exemplo.com"></textarea>
-
       <p class="acoes">
-        <button id="botao-analisar" class="botao-primario" type="button">Analisar logs</button>
+        <button id="botao-analisar" class="botao-primario" type="button">Analisar texto colado</button>
         <button id="botao-exemplo" type="button">Carregar exemplo</button>
         <button id="botao-limpar" type="button">Limpar</button>
       </p>
@@ -151,6 +187,6 @@
     </p>
   </div>
 
-  <script src="script.js?v=6"></script>
+  <script src="script.js?v=7"></script>
 </body>
 </html>

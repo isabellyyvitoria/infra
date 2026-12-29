@@ -4,7 +4,8 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const {
   analisarLinha, analisarLogs, resumir, mensagensRepetidas, agruparPorTempo, encontrarPico,
-  gerarInsights, filtrarRegistros, mascararTexto, gerarCsv, gerarRelatorio, EXEMPLO_LOG
+  gerarInsights, filtrarRegistros, mascararTexto, gerarCsv, gerarRelatorio, EXEMPLO_LOG,
+  extensaoArquivo, formatarTamanho, validarArquivoLog, descreverFormatoArquivo
 } = require('../script.js');
 
 let total = 0;
@@ -154,6 +155,23 @@ verificar('identifica o pico de volume e seus problemas', () => {
   assert.equal(pico.total, 8);
   assert.equal(pico.problemas, 8);
   assert.equal(encontrarPico([]), null);
+});
+
+verificar('valida arquivo de log de forma simples', () => {
+  assert.equal(validarArquivoLog({ name: 'servidor.LOG', size: 2048, type: '' }).ok, true);
+  assert.equal(validarArquivoLog({ name: 'registros.json', size: 2048, type: 'application/json' }).ok, true);
+  assert.equal(validarArquivoLog({ name: 'foto.png', size: 2048, type: 'image/png' }).ok, false);
+  assert.equal(validarArquivoLog({ name: 'vazio.log', size: 0, type: 'text/plain' }).ok, false);
+  assert.match(validarArquivoLog({ name: 'grande.log', size: 6 * 1024 * 1024, type: 'text/plain' }).mensagem, /passa do limite de 5 MB/);
+});
+
+verificar('descreve formato e tamanho sem complicar', () => {
+  assert.equal(extensaoArquivo('Aplicacao.JSON'), 'json');
+  assert.equal(descreverFormatoArquivo('aplicacao.json'), 'JSON · registros organizados em campos');
+  assert.equal(descreverFormatoArquivo('servidor.log'), 'LOG · arquivo de registro');
+  assert.equal(formatarTamanho(512), '512 B');
+  assert.equal(formatarTamanho(1536), '1,5 KB');
+  assert.equal(formatarTamanho(2 * 1024 * 1024), '2,0 MB');
 });
 
 console.log(`\n${total} verificações aprovadas, sem falhas.`);

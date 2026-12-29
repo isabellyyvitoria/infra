@@ -26,6 +26,44 @@ const CATEGORIAS = [
   { nome: 'Sistema operacional', padrao: /\b(kernel|systemd|servi[cç]o|service|processo|process|mem[oó]ria|memory|oom|cpu|reiniciou|restart)\b/i, acao: 'Conferir estado do serviço, consumo de memória e CPU e eventos do sistema no mesmo período.' }
 ];
 
+
+const EXTENSOES_LOG = ['log', 'txt', 'json', 'ndjson'];
+const LIMITE_ARQUIVO_BYTES = 5 * 1024 * 1024;
+
+function extensaoArquivo(nome) {
+  const partes = String(nome || '').trim().toLowerCase().split('.');
+  return partes.length > 1 ? partes.pop() : '';
+}
+
+function formatarTamanho(bytes) {
+  const valor = Number(bytes) || 0;
+  if (valor < 1024) return `${valor} B`;
+  if (valor < 1024 * 1024) return `${(valor / 1024).toFixed(valor < 10 * 1024 ? 1 : 0).replace('.', ',')} KB`;
+  return `${(valor / (1024 * 1024)).toFixed(1).replace('.', ',')} MB`;
+}
+
+function validarArquivoLog(arquivo) {
+  if (!arquivo || !arquivo.name) return { ok: false, mensagem: 'Nenhum arquivo foi selecionado.' };
+  if (!arquivo.size) return { ok: false, mensagem: 'Esse arquivo está vazio. Escolha outro arquivo ou cole o texto do log.' };
+  if (arquivo.size > LIMITE_ARQUIVO_BYTES) {
+    return { ok: false, mensagem: `Esse arquivo tem ${formatarTamanho(arquivo.size)} e passa do limite de 5 MB. Divida o log ou cole apenas o trecho do período investigado.` };
+  }
+  const extensao = extensaoArquivo(arquivo.name);
+  const tipoTexto = !arquivo.type || arquivo.type.startsWith('text/') || ['application/json', 'application/x-ndjson'].includes(arquivo.type);
+  if (!EXTENSOES_LOG.includes(extensao) && !tipoTexto) {
+    return { ok: false, mensagem: 'Esse tipo de arquivo não serve para esta análise. Escolha um arquivo .log, .txt ou .json, ou cole o texto do log.' };
+  }
+  return { ok: true, extensao: extensao || 'texto', mensagem: '' };
+}
+
+function descreverFormatoArquivo(nome) {
+  const extensao = extensaoArquivo(nome);
+  if (extensao === 'json' || extensao === 'ndjson') return 'JSON · registros organizados em campos';
+  if (extensao === 'txt') return 'TXT · texto comum';
+  if (extensao === 'log') return 'LOG · arquivo de registro';
+  return 'Texto do log';
+}
+
 function normalizarNivel(valor) {
   if (!valor) return 'UNKNOWN';
   const texto = String(valor).trim().toUpperCase();
@@ -447,6 +485,8 @@ if (typeof document !== 'undefined') {
   let todosRegistros = [];
   let registrosFiltrados = [];
   let quantidadeVisivel = 100;
+  let arquivoAtual = null;
+  let origemAnalise = '';
 
   const temaSalvo = localStorage.getItem('analisador-logs-tema');
   if (temaSalvo === 'claro') document.body.classList.add('claro');
@@ -475,6 +515,7 @@ if (typeof document !== 'undefined') {
       return;
     }
     const resultado = analisarLogs(texto);
+    origemAnalise = origem;
     todosRegistros = resultado.registros;
     quantidadeVisivel = 100;
     preencherFiltros();
@@ -493,49 +534,150 @@ if (typeof document !== 'undefined') {
     $('botao-filtros').textContent = aberta ? 'Fechar filtros' : 'Filtros';
   });
 
-  $('botao-analisar').addEventListener('click', () => analisarTexto($('texto-log').value, 'Texto colado'));
-  $('botao-exemplo').addEventListener('click', () => {
-    $('texto-log').value = EXEMPLO_LOG;
-    analisarTexto(EXEMPLO_LOG, 'Exemplo fictício');
-  });
-  $('botao-limpar').addEventListener('click', () => {
+  function mostrarArquivoSelecionado(arquivo) {
+    arquivoAtual = arquivo;
+    $('nome-arquivo').textContent = arquivo.name;
+    $('detalhes-arquivo').textContent = `${descreverFormatoArquivo(arquivo.name)} · ${formatarTamanho(arquivo.size)}`;
+    $('arquivo-selecionado').classList.remove('oculto');
+    $('botao-arquivo').textContent = 'Selecionar outro arquivo';
+  }
+
+  function limparArquivoSelecionado() {
+    arquivoAtual = null;
+    $('arquivo-log').value = '';
+    $('nome-arquivo').textContent = '';
+    $('detalhes-arquivo').textContent = '';
+    $('arquivo-selecionado').classList.add('oculto');
+    $('botao-arquivo').textContent = 'Selecionar arquivo';
+  }
+
+  function limparAnalise(mensagem) {
     todosRegistros = [];
     registrosFiltrados = [];
+    origemAnalise = '';
     $('texto-log').value = '';
-    $('arquivo-log').value = '';
-    $('nome-arquivo').textContent = 'Nenhum arquivo selecionado';
+    limparArquivoSelecionado();
     $('painel').classList.add('oculto');
     $('explorador').classList.add('oculto');
     $('exportacao').classList.add('oculto');
     $('lateral-filtros').classList.add('oculto');
     $('estado-entrada').textContent = 'Nenhum log analisado ainda';
-    avisar('Análise limpa. Nenhum dado ficou salvo no navegador.');
+    avisar(mensagem);
+  }
+
+  $('botao-analisar').addEventListener('click', () => {
+    limparArquivoSelecionado();
+    analisarTexto($('texto-log').value, 'Texto colado');
+  });
+  $('botao-exemplo').addEventListener('click', () => {
+    limparArquivoSelecionado();
+    $('texto-log').value = EXEMPLO_LOG;
+    analisarTexto(EXEMPLO_LOG, 'Exemplo fictício');
+  });
+  $('botao-limpar').addEventListener('click', () => {
+    limparAnalise('Análise limpa. Nenhum dado ficou salvo no navegador.');
+  });
+  $('botao-remover-arquivo').addEventListener('click', () => {
+    const nome = arquivoAtual?.name;
+    if (nome && origemAnalise === nome) {
+      limparAnalise(`Arquivo “${nome}” removido. Você pode selecionar outro ou colar o texto.`);
+    } else {
+      limparArquivoSelecionado();
+      avisar('Arquivo removido da seleção. A análise atual foi mantida.');
+    }
+  });
+
+  $('botao-colar').addEventListener('click', async () => {
+    if (!navigator.clipboard?.readText) {
+      $('texto-log').focus();
+      avisar('Este navegador não liberou o botão de colar. Toque na caixa de texto, segure e escolha Colar.', true);
+      return;
+    }
+    try {
+      const texto = await navigator.clipboard.readText();
+      if (!texto.trim()) {
+        $('texto-log').focus();
+        avisar('A área de transferência está vazia. Copie o log primeiro ou cole manualmente na caixa.', true);
+        return;
+      }
+      limparArquivoSelecionado();
+      $('texto-log').value = texto;
+      analisarTexto(texto, 'Texto colado da área de transferência');
+    } catch {
+      $('texto-log').focus();
+      avisar('O navegador bloqueou a leitura automática. Toque na caixa de texto, segure e escolha Colar.', true);
+    }
+  });
+
+  document.addEventListener('paste', (evento) => {
+    const alvo = evento.target;
+    if (alvo?.matches?.('textarea, input, select, [contenteditable="true"]')) return;
+    const texto = evento.clipboardData?.getData('text') || '';
+    if (!texto.trim()) return;
+    evento.preventDefault();
+    limparArquivoSelecionado();
+    $('texto-log').value = texto;
+    analisarTexto(texto, 'Texto colado');
   });
 
   async function lerArquivo(arquivo) {
     if (!arquivo) return;
-    if (arquivo.size > 5 * 1024 * 1024) {
-      avisar('Arquivo maior que 5 MB. Divida o log ou cole apenas o trecho do período investigado.', true);
+    const validacao = validarArquivoLog(arquivo);
+    if (!validacao.ok) {
+      $('arquivo-log').value = '';
+      avisar(validacao.mensagem, true);
       return;
     }
+    mostrarArquivoSelecionado(arquivo);
+    avisar(`Lendo “${arquivo.name}” no seu aparelho...`);
     try {
       const texto = await arquivo.text();
+      if (!texto.trim()) {
+        avisar('Esse arquivo não tem texto para analisar. Escolha outro arquivo ou cole o log.', true);
+        return;
+      }
+      if (texto.includes('\u0000')) {
+        avisar('Esse arquivo parece ser binário, não um log em texto. Escolha um .log, .txt ou .json.', true);
+        return;
+      }
       $('texto-log').value = texto.length > 200000 ? '' : texto;
       analisarTexto(texto, arquivo.name);
     } catch {
-      avisar('Não foi possível ler esse arquivo. Tente um .log, .txt ou .json em texto.', true);
+      avisar('Não foi possível ler esse arquivo. Tente outro .log, .txt ou .json, ou cole o texto do log.', true);
     }
   }
 
-  $('arquivo-log').addEventListener('change', (evento) => { const arquivo = evento.target.files[0]; $('nome-arquivo').textContent = arquivo ? arquivo.name : 'Nenhum arquivo selecionado'; lerArquivo(arquivo); });
+  $('arquivo-log').addEventListener('change', (evento) => lerArquivo(evento.target.files[0]));
   const area = $('area-soltar');
-  for (const evento of ['dragenter', 'dragover']) {
-    area.addEventListener(evento, (e) => { e.preventDefault(); area.classList.add('arrastando'); });
+  let profundidadeArrasto = 0;
+  function atualizarArrasto(ativo) {
+    area.classList.toggle('arrastando', ativo);
+    $('texto-arrastar').innerHTML = ativo
+      ? '<strong>Solte o arquivo para analisar</strong><span>Ele continua no seu aparelho</span>'
+      : '<strong>Arraste o arquivo para cá</strong><span>ou toque no botão grande abaixo</span>';
   }
-  for (const evento of ['dragleave', 'drop']) {
-    area.addEventListener(evento, (e) => { e.preventDefault(); area.classList.remove('arrastando'); });
+  area.addEventListener('dragenter', (e) => { e.preventDefault(); profundidadeArrasto += 1; atualizarArrasto(true); });
+  area.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; atualizarArrasto(true); });
+  area.addEventListener('dragleave', (e) => {
+    e.preventDefault();
+    profundidadeArrasto = Math.max(0, profundidadeArrasto - 1);
+    if (!profundidadeArrasto) atualizarArrasto(false);
+  });
+  area.addEventListener('drop', (e) => {
+    e.preventDefault();
+    profundidadeArrasto = 0;
+    atualizarArrasto(false);
+    const arquivos = [...(e.dataTransfer.files || [])];
+    if (!arquivos.length) {
+      avisar('Nenhum arquivo foi solto aqui. Arraste um .log, .txt ou .json, ou use o botão Selecionar arquivo.', true);
+      return;
+    }
+    if (arquivos.length > 1) avisar('Você soltou mais de um arquivo. Vou analisar o primeiro; depois, troque pelo próximo se precisar.');
+    lerArquivo(arquivos[0]);
+  });
+  for (const evento of ['dragenter', 'dragover', 'dragleave', 'drop']) {
+    document.addEventListener(evento, (e) => e.preventDefault());
   }
-  area.addEventListener('drop', (evento) => lerArquivo(evento.dataTransfer.files[0]));
 
   function preencherSelect(select, valores) {
     const atual = select.value;
@@ -821,6 +963,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     NIVEIS, analisarLinha, analisarLogs, resumir, contarPor, normalizarMensagem,
     mensagensRepetidas, agruparPorTempo, encontrarPico, gerarInsights, filtrarRegistros,
-    mascararTexto, gerarCsv, gerarRelatorio, EXEMPLO_LOG
+    mascararTexto, gerarCsv, gerarRelatorio, EXEMPLO_LOG,
+    extensaoArquivo, formatarTamanho, validarArquivoLog, descreverFormatoArquivo
   };
 }

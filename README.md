@@ -20,7 +20,7 @@ Para quem está começando em infraestrutura ou suporte, falta uma etapa interme
 
 ## A solução
 
-O Analisador de Logs recebe um arquivo `.log`, `.txt` ou `.json`, ou um trecho colado, e organiza os registros automaticamente:
+O Analisador de Logs oferece duas formas claras de entrada — enviar um arquivo ou colar um trecho — e organiza os registros automaticamente:
 
 - reconhece data e hora, nível de gravidade, serviço, código HTTP e endereço IP quando aparecem;
 - classifica cada registro em categorias como autenticação, rede, banco de dados, permissão, disco, tempo limite e HTTP;
@@ -35,7 +35,7 @@ O Analisador de Logs recebe um arquivo `.log`, `.txt` ou `.json`, ou um trecho c
 ## Como usar
 
 1. Ao abrir, confira os gráficos com o exemplo fictício carregado e identificado automaticamente.
-2. Arraste um arquivo de log, escolha pelo botão ou cole o conteúdo na caixa de texto e clique em **Analisar logs** para substituir o exemplo pelos seus registros.
+2. Escolha uma opção: arraste o arquivo para a caixa, toque em **Selecionar arquivo** ou cole o texto. Depois da seleção, a página mostra nome, formato e tamanho do arquivo, com opções para trocar ou remover. Arquivos `.log` são registros de sistema, `.txt` é texto comum e `.json` traz registros organizados em campos.
 3. Leia o resumo, os gráficos e a leitura rápida.
 4. Filtre os registros pelo nível, categoria, serviço ou termo procurado.
 5. Exporte o relatório com os filtros aplicados.
@@ -88,7 +88,7 @@ Sem frameworks e sem etapa de build: `index.html`, `style.css` e `script.js` sep
 
 ## Testes
 
-Os testes automatizados foram executados com sucesso: **18 verificações aprovadas**, cobrindo leitura de data e nível, data brasileira, registro JSON, HTTP e IP, classificação por categoria, linha sem padrão, limite de linhas, resumo, mensagens repetidas, agrupamento por tempo e identificação do pico, leitura rápida, filtros, ordenação, máscara de dados e exportação em CSV e Markdown.
+Os testes automatizados foram executados com sucesso: **20 verificações aprovadas**, cobrindo leitura de data e nível, data brasileira, registro JSON, HTTP e IP, classificação por categoria, linha sem padrão, limite de linhas, resumo, mensagens repetidas, agrupamento por tempo e identificação do pico, leitura rápida, filtros, ordenação, máscara de dados, exportação em CSV e Markdown e validação simples de arquivo, formato e tamanho.
 
 ```bash
 node tests/logs.test.mjs
