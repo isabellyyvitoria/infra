@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="description" content="Central de Infraestrutura: organize servidores e equipamentos da matriz e das filiais em um painel limpo.">
 <title>Central de Infraestrutura</title>
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
 <div class="shell">
@@ -34,7 +34,7 @@
       </div>
       <div class="header-actions">
         <button class="btn ghost" id="btn-exportar" type="button">Exportar</button>
-        <button class="btn primary" id="btn-novo" type="button">+ Novo equipamento</button>
+        <button class="btn primary btn-destaque" id="btn-novo" type="button">+ Adicionar equipamento</button>
       </div>
     </header>
 
@@ -53,7 +53,7 @@
 
     <section class="panel" id="equipamentos">
       <div class="panel-head"><div><h2>Equipamentos</h2><p id="contagem" class="muted"></p></div></div>
-      <div class="toolbar">
+      <div class="toolbar" id="toolbar">
         <label class="search">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
           <input id="busca" type="search" placeholder="Buscar nome, hostname, IP ou responsável" aria-label="Buscar equipamentos">
@@ -65,7 +65,13 @@
           <option>Ativo</option><option>Em manutenção</option><option>Em atenção</option><option>Inativo</option>
         </select>
       </div>
-      <div class="table-wrap">
+      <div class="estado-vazio oculto" id="estado-vazio">
+        <strong>Nenhum equipamento cadastrado ainda</strong>
+        <p>A central começa zerada. Cadastre o primeiro servidor ou equipamento para montar o inventário da matriz e das filiais.</p>
+        <button class="btn primary btn-destaque" id="btn-novo-vazio" type="button">+ Adicionar equipamento</button>
+        <button class="link-discreto" id="btn-exemplos-vazio" type="button">ou ver equipamentos de exemplo</button>
+      </div>
+      <div class="table-wrap" id="table-wrap">
         <table>
           <thead><tr><th>Equipamento</th><th>Unidade</th><th>Hostname / IP</th><th>Sistema</th><th>Responsável</th><th>Situação</th><th><span class="sr">Ações</span></th></tr></thead>
           <tbody id="tbody"></tbody>
@@ -150,6 +156,6 @@
 </div>
 
 <p class="toast oculto" id="toast" role="status" aria-live="polite"></p>
-<script src="script.js?v=15"></script>
+<script src="script.js?v=16"></script>
 </body>
 </html>

@@ -5,7 +5,8 @@
    para poder ser testado sem navegador. */
 
 const STATUS = ['Ativo', 'Em manutenção', 'Em atenção', 'Inativo'];
-const CHAVE = 'central-infraestrutura-v1';
+/* v2: a central abre zerada; o cadastro de exemplos da v1 não é carregado. */
+const CHAVE = 'central-infraestrutura-v2';
 
 function validarIP(ip) {
   if (!ip) return true;
@@ -128,10 +129,9 @@ if (typeof document !== 'undefined') {
         const dados = JSON.parse(bruto);
         if (Array.isArray(dados)) return dados;
       }
-    } catch (e) { /* cadastro ilegível: volta aos exemplos */ }
-    const inicial = exemplos(new Date().toISOString());
-    salvar(inicial);
-    return inicial;
+    } catch (e) { /* cadastro ilegível: começa zerado */ }
+    salvar([]);
+    return [];
   }
   function salvar(lista) {
     try { localStorage.setItem(CHAVE, JSON.stringify(lista ?? itens)); } catch (e) { /* sem espaço: mantém em memória */ }
@@ -175,7 +175,8 @@ if (typeof document !== 'undefined') {
   function render() {
     const r = resumo(itens);
     $('kpi-total').textContent = r.total;
-    $('kpi-unidades').textContent = r.unidades === 1 ? 'em 1 unidade' : `em ${r.unidades} unidades`;
+    $('kpi-unidades').textContent = r.unidades === 0 ? 'nenhuma unidade ainda'
+      : r.unidades === 1 ? 'em 1 unidade' : `em ${r.unidades} unidades`;
     $('kpi-ativos').textContent = r.ativos;
     $('kpi-atencao').textContent = r.atencao;
     $('kpi-inativos').textContent = r.inativos;
@@ -197,10 +198,16 @@ if (typeof document !== 'undefined') {
       status: $('filtro-status').value,
     }).sort((a, b) => a.unidade.localeCompare(b.unidade) || a.nome.localeCompare(b.nome));
 
-    $('contagem').textContent = visiveis.length === itens.length
-      ? `${itens.length} equipamento(s) cadastrado(s)`
-      : `${visiveis.length} de ${itens.length} equipamento(s)`;
-    $('vazio').classList.toggle('oculto', visiveis.length > 0);
+    const zerado = itens.length === 0;
+    $('contagem').textContent = zerado
+      ? 'Nenhum equipamento cadastrado'
+      : visiveis.length === itens.length
+        ? `${itens.length} equipamento(s) cadastrado(s)`
+        : `${visiveis.length} de ${itens.length} equipamento(s)`;
+    $('estado-vazio').classList.toggle('oculto', !zerado);
+    $('toolbar').classList.toggle('oculto', zerado);
+    $('table-wrap').classList.toggle('oculto', zerado);
+    $('vazio').classList.toggle('oculto', zerado || visiveis.length > 0);
 
     $('tbody').innerHTML = visiveis.map((i) => `
       <tr>
@@ -252,6 +259,7 @@ if (typeof document !== 'undefined') {
   function fecharModal() { $('overlay').classList.add('oculto'); }
 
   $('btn-novo').addEventListener('click', () => abrirModal(null));
+  $('btn-novo-vazio').addEventListener('click', () => abrirModal(null));
   $('btn-fechar').addEventListener('click', fecharModal);
   $('btn-cancelar').addEventListener('click', fecharModal);
   $('overlay').addEventListener('click', (e) => { if (e.target === $('overlay')) fecharModal(); });
@@ -335,14 +343,16 @@ if (typeof document !== 'undefined') {
   $('overlay-exportar').addEventListener('click', (e) => { if (e.target === $('overlay-exportar')) $('overlay-exportar').classList.add('oculto'); });
   $('exp-csv').addEventListener('click', () => { baixar('central-infraestrutura.csv', gerarCSV(itens), 'text/csv;charset=utf-8'); toast('Planilha CSV baixada.'); });
   $('exp-json').addEventListener('click', () => { baixar('central-infraestrutura.json', JSON.stringify(itens, null, 2), 'application/json'); toast('Cópia JSON baixada.'); });
-  $('btn-restaurar').addEventListener('click', () => {
-    if (!confirm('Restaurar os equipamentos de exemplo? O cadastro atual será substituído.')) return;
+  function restaurarExemplos() {
+    if (itens.length && !confirm('Restaurar os equipamentos de exemplo? O cadastro atual será substituído.')) return;
     itens = exemplos(new Date().toISOString());
     salvar();
     $('overlay-exportar').classList.add('oculto');
     render();
     toast('Exemplos restaurados.');
-  });
+  }
+  $('btn-restaurar').addEventListener('click', restaurarExemplos);
+  $('btn-exemplos-vazio').addEventListener('click', restaurarExemplos);
   $('imp-json').addEventListener('change', async (e) => {
     const arquivo = e.target.files[0];
     e.target.value = '';

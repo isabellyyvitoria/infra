@@ -42,6 +42,7 @@ h2{margin:0;font-size:17px}
 .btn:hover{border-color:var(--accent)}
 .btn.primary{background:var(--accent-dark);border-color:var(--accent-dark);color:#fff}
 .btn.primary:hover{background:#12877a}
+.btn-destaque{padding:13px 22px;font-size:16px;border-radius:12px;box-shadow:0 6px 18px rgba(45,212,191,.22)}
 .btn.danger{background:transparent;border-color:#7f2d2d;color:var(--bad)}
 .btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
@@ -91,6 +92,12 @@ td code{font:13px ui-monospace,Consolas,monospace;color:#bfe9e2}
 .row-btn{background:none;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;min-height:36px}
 .row-btn:hover{border-color:var(--accent)}
 .vazio{text-align:center;color:var(--muted);padding:26px 10px}
+.estado-vazio{text-align:center;padding:38px 18px 30px;display:flex;flex-direction:column;align-items:center;gap:10px}
+.estado-vazio strong{font-size:19px}
+.estado-vazio p{margin:0;color:var(--muted);max-width:460px}
+.estado-vazio .btn-destaque{margin-top:10px;min-height:52px}
+.link-discreto{background:none;border:0;color:var(--muted);font:inherit;font-size:13.5px;cursor:pointer;padding:6px 10px;text-decoration:underline;text-underline-offset:3px}
+.link-discreto:hover{color:var(--text)}
 
 .history{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .history li{display:flex;gap:12px;padding:10px 2px;border-bottom:1px solid #1a2b33;font-size:14px;align-items:baseline}
@@ -132,7 +139,11 @@ td code{font:13px ui-monospace,Consolas,monospace;color:#bfe9e2}
   .main{padding:18px 14px calc(18px + env(safe-area-inset-bottom))}
   h1{font-size:25px}
   .header{align-items:stretch}
+  .header-actions{width:100%}
   .header-actions .btn{flex:1}
+  .header-actions .btn-destaque{flex:1 1 100%;min-height:54px;order:-1}
+  .estado-vazio{padding:30px 8px 22px}
+  .estado-vazio .btn-destaque{width:100%;min-height:54px}
   .cards{grid-template-columns:1fr 1fr}
   .card strong{font-size:27px}
   .charts{grid-template-columns:1fr}

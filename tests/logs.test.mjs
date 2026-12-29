@@ -54,4 +54,10 @@ ok(csv.startsWith('﻿Nome;Tipo;Unidade'), 'CSV com BOM e cabeçalho');
 ok(csv.includes('"Servidor; teste"') && csv.includes('"linha ""x"""'), 'CSV escapa separador e aspas');
 ok(gerarCSV(itens).split('\r\n').length === 12, 'CSV com uma linha por equipamento');
 
+// Cadastro zerado (como a central abre)
+const vazio = resumo([]);
+ok(vazio.total === 0 && vazio.ativos === 0 && vazio.atencao === 0 && vazio.inativos === 0 && vazio.unidades === 0, 'resumo zerado sem equipamentos');
+ok(filtrar([], { busca: 'servidor' }).length === 0 && contarPor([], 'unidade').length === 0, 'filtros e gráficos vazios sem equipamentos');
+ok(gerarCSV([]).split('\r\n').length === 1, 'CSV zerado só com cabeçalho');
+
 console.log(`Central de Infraestrutura: ${total} verificações aprovadas.`);

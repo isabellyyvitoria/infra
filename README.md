@@ -26,13 +26,13 @@ A Central de Infraestrutura reúne o cadastro em um painel limpo, com poucas se�
 - **histórico de alterações** por equipamento e uma lista das mudanças recentes;
 - **exportação** em planilha CSV e cópia JSON, com importação da cópia para restaurar o cadastro.
 
-O painel abre com equipamentos de exemplo (matriz e duas filiais) para a pessoa entender o uso antes de cadastrar os seus. Os exemplos podem ser editados, excluídos ou restaurados.
+O painel abre **zerado**, sem nenhum equipamento cadastrado, com o botão **Adicionar equipamento** em destaque no topo e no estado vazio para cadastrar o primeiro. Equipamentos de exemplo (matriz e duas filiais) são opcionais: dá para carregá-los pelo link discreto do estado vazio ou em **Exportar → Restaurar exemplos**, e depois editá-los ou excluí-los.
 
 ## Como usar
 
-1. Confira os indicadores e gráficos da visão geral.
-2. Use a busca e os filtros para encontrar um equipamento.
-3. Clique em **Novo equipamento** para cadastrar, ou em **Editar** para atualizar, mudar a situação ou excluir.
+1. Clique em **Adicionar equipamento** (no topo ou no estado vazio) e cadastre o primeiro equipamento.
+2. Confira os indicadores e gráficos da visão geral.
+3. Use a busca e os filtros para encontrar um equipamento, ou clique em **Editar** para atualizar, mudar a situação ou excluir.
 4. Em **Exportar**, baixe a planilha CSV ou a cópia JSON do cadastro.
 
 ## Limites honestos
@@ -66,7 +66,7 @@ Sem frameworks e sem etapa de build: `index.html`, `style.css` e `script.js` sep
 
 ## Testes
 
-Os testes automatizados foram executados com sucesso: **29 verificações aprovadas**, cobrindo integridade dos exemplos, validação de IP e hostname, resumo e contagens dos gráficos, busca e filtros combinados, bloqueio de IP e hostname duplicados, reutilização de hostname de equipamento inativo e geração do CSV com escape de separador e aspas.
+Os testes automatizados foram executados com sucesso: **32 verificações aprovadas**, cobrindo o cadastro zerado de abertura, integridade dos exemplos opcionais, validação de IP e hostname, resumo e contagens dos gráficos, busca e filtros combinados, bloqueio de IP e hostname duplicados, reutilização de hostname de equipamento inativo e geração do CSV com escape de separador e aspas.
 
 ```bash
 node tests/logs.test.mjs
