@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Analisador de logs no navegador: importe ou cole registros, classifique erros, filtre e exporte um relatório. Nenhum dado sai do seu aparelho.">
   <title>Analisador de Logs</title>
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <div class="barra-topo">
@@ -19,7 +19,7 @@
 
     <fieldset class="secao">
       <legend>Enviar o log</legend>
-      <p class="estado-linha">Situação: <span id="estado-entrada">nenhum log analisado ainda</span></p>
+      <p class="estado-linha">Situação: <span id="estado-entrada">carregando exemplo fictício</span></p>
 
       <div id="area-soltar" class="area-soltar">
         <p class="rotulo-arquivo"><strong>Arquivo (.log, .txt ou .json):</strong></p>
@@ -69,12 +69,6 @@
           </div>
         <div class="filtro-item"><label class="caixa-selecao"><input id="filtro-problemas" type="checkbox"> Só problemas (aviso, erro e crítico)</label></div>
       </div>
-        <div class="lateral-resumo">
-          <h3>Por nível</h3>
-          <div id="grafico-niveis"></div>
-          <h3>Fontes mais citadas</h3>
-          <div id="grafico-servicos"></div>
-        </div>
       </div>
     </aside><div class="principal"><fieldset id="painel" class="secao oculto">
       <legend>Resumo da análise</legend>
@@ -82,11 +76,32 @@
 
       <div id="indicadores"></div>
 
-      <h3>Volume ao longo do tempo</h3>
-      <canvas id="grafico-tempo" height="200" aria-label="Gráfico de volume de registros ao longo do tempo"></canvas>
-      <p id="legenda-tempo" class="nota"></p>
+      <div class="graficos-cabecalho">
+        <h3>Gráficos da análise</h3>
+        <p class="nota">Calculados diretamente dos registros analisados. Ao abrir a página, um exemplo fictício é carregado e identificado para você conferir o funcionamento antes de enviar o seu log.</p>
+      </div>
 
-      <h3>Principais categorias</h3><div id="grafico-categorias"></div>
+      <section class="grafico-bloco grafico-volume" aria-labelledby="titulo-volume">
+        <h4 id="titulo-volume">Volume ao longo do tempo</h4>
+        <canvas id="grafico-tempo" height="260" role="img" aria-label="Gráfico de barras do volume de registros ao longo do tempo, com problemas em vermelho e pico identificado"></canvas>
+        <p id="legenda-tempo" class="legenda-grafico"></p>
+        <p id="resumo-pico" class="resumo-pico"></p>
+      </section>
+
+      <div class="graficos-grade">
+        <section class="grafico-bloco" aria-labelledby="titulo-niveis">
+          <h4 id="titulo-niveis">Registros por nível</h4>
+          <div id="grafico-niveis"></div>
+        </section>
+        <section class="grafico-bloco" aria-labelledby="titulo-categorias">
+          <h4 id="titulo-categorias">Principais categorias</h4>
+          <div id="grafico-categorias"></div>
+        </section>
+        <section class="grafico-bloco" aria-labelledby="titulo-fontes">
+          <h4 id="titulo-fontes">Fontes mais citadas</h4>
+          <div id="grafico-servicos"></div>
+        </section>
+      </div>
 
       <h3>Leitura rápida</h3>
       <ul id="insights" class="insights"></ul>
@@ -136,6 +151,6 @@
     </p>
   </div>
 
-  <script src="script.js?v=5"></script>
+  <script src="script.js?v=6"></script>
 </body>
 </html>

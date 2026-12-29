@@ -25,7 +25,7 @@ O Analisador de Logs recebe um arquivo `.log`, `.txt` ou `.json`, ou um trecho c
 - reconhece data e hora, nível de gravidade, serviço, código HTTP e endereço IP quando aparecem;
 - classifica cada registro em categorias como autenticação, rede, banco de dados, permissão, disco, tempo limite e HTTP;
 - resume críticos, erros, avisos, taxa de problemas, período e serviços identificados;
-- mostra volume ao longo do tempo, separando a parte que representa problemas;
+- mostra gráficos de volume ao longo do tempo, níveis, categorias e fontes, com contagens, percentuais, legenda e pico identificado;
 - agrupa mensagens repetidas, substituindo IPs, e-mails e números para revelar o padrão;
 - sugere a próxima verificação a partir da categoria mais frequente, sem afirmar uma causa que o log não comprova;
 - permite buscar e filtrar por nível, categoria, serviço e texto;
@@ -34,8 +34,8 @@ O Analisador de Logs recebe um arquivo `.log`, `.txt` ou `.json`, ou um trecho c
 
 ## Como usar
 
-1. Arraste um arquivo de log, escolha pelo botão ou cole o conteúdo na caixa de texto.
-2. Clique em **Analisar logs** — ou em **Carregar exemplo** para conhecer a ferramenta com registros fictícios.
+1. Ao abrir, confira os gráficos com o exemplo fictício carregado e identificado automaticamente.
+2. Arraste um arquivo de log, escolha pelo botão ou cole o conteúdo na caixa de texto e clique em **Analisar logs** para substituir o exemplo pelos seus registros.
 3. Leia o resumo, os gráficos e a leitura rápida.
 4. Filtre os registros pelo nível, categoria, serviço ou termo procurado.
 5. Exporte o relatório com os filtros aplicados.
@@ -88,7 +88,7 @@ Sem frameworks e sem etapa de build: `index.html`, `style.css` e `script.js` sep
 
 ## Testes
 
-Os testes automatizados foram executados com sucesso: **17 verificações aprovadas**, cobrindo leitura de data e nível, data brasileira, registro JSON, HTTP e IP, classificação por categoria, linha sem padrão, limite de linhas, resumo, mensagens repetidas, agrupamento por tempo, leitura rápida, filtros, ordenação, máscara de dados e exportação em CSV e Markdown.
+Os testes automatizados foram executados com sucesso: **18 verificações aprovadas**, cobrindo leitura de data e nível, data brasileira, registro JSON, HTTP e IP, classificação por categoria, linha sem padrão, limite de linhas, resumo, mensagens repetidas, agrupamento por tempo e identificação do pico, leitura rápida, filtros, ordenação, máscara de dados e exportação em CSV e Markdown.
 
 ```bash
 node tests/logs.test.mjs

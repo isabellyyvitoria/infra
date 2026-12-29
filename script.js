@@ -271,6 +271,13 @@ function agruparPorTempo(registros, maximoPontos = 24) {
   return pontos;
 }
 
+function encontrarPico(pontos) {
+  if (!pontos.length) return null;
+  return pontos.reduce((maior, ponto) => (
+    ponto.total > maior.total || (ponto.total === maior.total && ponto.problemas > maior.problemas) ? ponto : maior
+  ));
+}
+
 function gerarInsights(registros, resumo) {
   const insights = [];
   if (!registros.length) return insights;
@@ -396,18 +403,42 @@ function gerarRelatorio(registros, todos, mascarar = true) {
 }
 
 const EXEMPLO_LOG = [
-  '2026-12-29 08:00:04 INFO [api] Serviço iniciado na porta 3000',
-  '2026-12-29 08:01:18 INFO [web] "GET /inicio HTTP/1.1" 200 192.168.0.25',
+  '2026-12-29 07:55:04 INFO [api] Serviço iniciado na porta 3000',
+  '2026-12-29 07:57:18 INFO [web] "GET /inicio HTTP/1.1" 200 192.168.0.25',
+  '2026-12-29 07:59:41 INFO [cache] Cache aquecido com dados frequentes',
+  '2026-12-29 08:00:12 INFO [api] Verificação de saúde concluída',
+  '2026-12-29 08:01:26 INFO [web] "GET /vagas HTTP/1.1" 200 192.168.0.31',
   '2026-12-29 08:02:41 WARN [auth] Tentativa de login recusada para pessoa@exemplo.com',
   '2026-12-29 08:03:02 WARN [auth] Tentativa de login recusada para outra@exemplo.com',
+  '2026-12-29 08:04:15 WARN [rede] DNS demorou para responder ao nome interno',
   '2026-12-29 08:05:37 ERROR [api] Falha ao conectar no banco de dados: connection refused',
   '2026-12-29 08:05:39 ERROR [api] Falha ao conectar no banco de dados: connection refused',
-  '2026-12-29 08:06:10 CRITICAL [worker] Sem espaço em disco para gravar arquivo temporário',
+  '2026-12-29 08:06:10 ERROR [api] Falha ao conectar no banco de dados: connection refused',
+  '2026-12-29 08:06:32 CRITICAL [worker] Sem espaço em disco para gravar arquivo temporário',
   '2026-12-29 08:07:22 ERROR [web] "POST /pedidos HTTP/1.1" 503 10.0.0.18',
-  '2026-12-29 08:08:45 WARN [api] Timeout ao chamar serviço de pagamento após 5000 ms',
+  '2026-12-29 08:07:45 WARN [api] Timeout ao chamar serviço de pagamento após 5000 ms',
+  '2026-12-29 08:08:03 ERROR [pagamento] Timeout aguardando confirmação do provedor',
+  '2026-12-29 08:08:29 ERROR [web] "GET /relatorio HTTP/1.1" 502 10.0.0.19',
+  '2026-12-29 08:09:14 WARN [auth] Tentativa de login recusada para terceira@exemplo.com',
   '2026-12-29 08:10:03 INFO [api] Conexão com o banco de dados restabelecida',
   '2026-12-29 08:11:26 DEBUG [cache] Chave de sessão renovada',
-  '{"timestamp":"2026-12-29T08:12:00","level":"ERROR","service":"backup","message":"Permission denied ao gravar em /var/backups"}'
+  '{"timestamp":"2026-12-29T08:12:00","level":"ERROR","service":"backup","message":"Permission denied ao gravar em /var/backups"}',
+  '2026-12-29 08:14:18 INFO [web] "GET /inicio HTTP/1.1" 200 192.168.0.25',
+  '2026-12-29 08:16:44 WARN [api] Timeout ao consultar relatório externo após 3000 ms',
+  '2026-12-29 08:18:09 INFO [api] Fila de tarefas voltou ao tamanho normal',
+  '2026-12-29 08:20:31 ERROR [rede] Connection refused ao acessar o servidor de arquivos',
+  '2026-12-29 08:22:57 INFO [worker] Arquivos temporários antigos removidos',
+  '2026-12-29 08:25:13 WARN [auth] Tentativa de login recusada para quarta@exemplo.com',
+  '2026-12-29 08:28:40 INFO [web] "GET /vagas HTTP/1.1" 200 192.168.0.44',
+  '2026-12-29 08:31:06 ERROR [api] Exception ao processar solicitação de relatório',
+  '2026-12-29 08:35:22 INFO [api] Processamento de relatórios concluído',
+  '2026-12-29 08:40:48 WARN [worker] Disco de dados com 82% de uso',
+  '2026-12-29 08:45:10 INFO [backup] Cópia de segurança concluída',
+  '2026-12-29 08:50:36 INFO [web] "GET /inicio HTTP/1.1" 200 192.168.0.52',
+  '2026-12-29 09:00:05 DEBUG [cache] Limpeza de chaves expiradas concluída',
+  '2026-12-29 09:05:19 INFO [api] Verificação de saúde concluída',
+  '2026-12-29 09:12:47 WARN [rede] Certificado TLS vence em 15 dias',
+  '2026-12-29 09:20:03 INFO [sistema] Serviço de monitoramento reiniciou e voltou a responder'
 ].join('\n');
 
 /* Interface do navegador. */
@@ -438,7 +469,7 @@ if (typeof document !== 'undefined') {
     aviso.classList.toggle('erro', erro);
   }
 
-  function analisarTexto(texto, origem) {
+  function analisarTexto(texto, origem, opcoes = {}) {
     if (!String(texto).trim()) {
       avisar('Cole um log, escolha um arquivo ou carregue o exemplo antes de analisar.', true);
       return;
@@ -449,10 +480,10 @@ if (typeof document !== 'undefined') {
     preencherFiltros();
     atualizarTudo();
     $('estado-entrada').textContent = `${origem}: ${resultado.totalLinhas} linha(s) encontrada(s)`;
-    avisar(resultado.truncado
+    avisar(opcoes.aviso || (resultado.truncado
       ? 'Análise concluída com as primeiras 50.000 linhas. O arquivo era maior que o limite de leitura.'
-      : `Análise concluída: ${todosRegistros.length} registro(s) classificado(s).`);
-    $('painel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      : `Análise concluída: ${todosRegistros.length} registro(s) classificado(s).`));
+    if (opcoes.rolar !== false) $('painel').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   $('botao-filtros').addEventListener('click', () => {
@@ -551,9 +582,9 @@ if (typeof document !== 'undefined') {
     desenharIndicadores(resumo);
     desenharBarras($('grafico-niveis'), Object.entries(resumo.porNivel)
       .filter(([, total]) => total > 0)
-      .map(([nivel, total]) => ({ nome: NIVEIS[nivel].rotulo, total })));
-    desenharBarras($('grafico-categorias'), resumo.categorias.slice(0, 8));
-    desenharBarras($('grafico-servicos'), resumo.servicos.slice(0, 8));
+      .map(([nivel, total]) => ({ nome: NIVEIS[nivel].rotulo, total, classe: `barra-nivel-${nivel}` })), resumo.total);
+    desenharBarras($('grafico-categorias'), resumo.categorias.slice(0, 8), resumo.total);
+    desenharBarras($('grafico-servicos'), resumo.servicos.slice(0, 8), resumo.total);
     $('insights').innerHTML = gerarInsights(todosRegistros, resumo)
       .map((item) => `<li>${escaparHtml(item)}</li>`).join('');
     const repetidas = mensagensRepetidas(todosRegistros);
@@ -580,87 +611,119 @@ if (typeof document !== 'undefined') {
     }</tbody></table>`;
   }
 
-  function desenharBarras(container, itens) {
+  function desenharBarras(container, itens, totalBase = 0) {
     if (!itens.length) {
       container.innerHTML = '<p class="nota">Sem dados para mostrar.</p>';
       return;
     }
     const maior = Math.max(...itens.map((item) => item.total), 1);
-    container.innerHTML = `<table><tbody>${itens.map((item) => `
+    const base = totalBase || itens.reduce((soma, item) => soma + item.total, 0);
+    container.innerHTML = `<table><tbody>${itens.map((item) => {
+      const percentual = base ? (item.total / base) * 100 : 0;
+      return `
       <tr>
         <td>${escaparHtml(item.nome)}</td>
-        <td class="barra-celula"><span class="barra-preenchimento" style="width:${Math.max(3, (item.total / maior) * 100)}%"></span></td>
-        <td class="numero">${item.total}</td>
-      </tr>`).join('')}</tbody></table>`;
+        <td class="barra-celula"><span class="barra-preenchimento ${item.classe || ''}" style="width:${Math.max(3, (item.total / maior) * 100)}%"></span></td>
+        <td class="numero valor-grafico"><strong>${item.total}</strong><small>${percentual.toFixed(1).replace('.', ',')}%</small></td>
+      </tr>`;
+    }).join('')}</tbody></table>`;
   }
 
   function desenharGraficoTempo() {
     const canvas = $('grafico-tempo');
-    const pontos = agruparPorTempo(todosRegistros);
+    const pontos = agruparPorTempo(todosRegistros, 18);
     const contexto = canvas.getContext('2d');
     const larguraCss = canvas.clientWidth || 600;
-    const alturaCss = 220;
+    const alturaCss = larguraCss < 520 ? 250 : 280;
     const escala = window.devicePixelRatio || 1;
     canvas.width = larguraCss * escala;
     canvas.height = alturaCss * escala;
-    contexto.scale(escala, escala);
+    canvas.style.height = `${alturaCss}px`;
+    contexto.setTransform(escala, 0, 0, escala, 0, 0);
     contexto.clearRect(0, 0, larguraCss, alturaCss);
     const estilos = getComputedStyle(document.body);
-    const corTexto = estilos.getPropertyValue('--texto-suave').trim();
+    const corTexto = estilos.getPropertyValue('--texto').trim();
+    const corSuave = estilos.getPropertyValue('--texto-suave').trim();
     const corBorda = estilos.getPropertyValue('--borda').trim();
     const corPrimaria = estilos.getPropertyValue('--primaria').trim();
     const corErro = estilos.getPropertyValue('--erro').trim();
     if (!pontos.length) {
-      contexto.fillStyle = corTexto;
-      contexto.font = '15px system-ui';
-      contexto.fillText('Sem datas reconhecíveis para montar o gráfico.', 12, 34);
-      $('legenda-tempo').textContent = 'Os demais resumos continuam disponíveis.';
+      contexto.fillStyle = corSuave;
+      contexto.font = '16px system-ui';
+      contexto.fillText('Sem datas reconhecíveis para montar o gráfico.', 14, 38);
+      $('legenda-tempo').textContent = 'Os gráficos de nível, categoria e fonte continuam disponíveis abaixo.';
+      $('resumo-pico').textContent = '';
       return;
     }
-    const margem = { esquerda: 38, direita: 12, topo: 14, baixo: 34 };
-    const largura = larguraCss - margem.esquerda - margem.direita;
+
+    const margem = { esquerda: 42, direita: 14, topo: 30, baixo: 42 };
+    const largura = Math.max(120, larguraCss - margem.esquerda - margem.direita);
     const altura = alturaCss - margem.topo - margem.baixo;
     const maior = Math.max(...pontos.map((p) => p.total), 1);
-    contexto.strokeStyle = corBorda;
-    contexto.fillStyle = corTexto;
-    contexto.font = '12px system-ui';
+    const pico = encontrarPico(pontos);
+    const totalGrafico = pontos.reduce((soma, p) => soma + p.total, 0);
+    const problemasGrafico = pontos.reduce((soma, p) => soma + p.problemas, 0);
+
+    contexto.font = '13px system-ui';
     for (let i = 0; i <= 4; i += 1) {
+      const valor = Math.round(maior * i / 4);
       const y = margem.topo + altura - (altura * i / 4);
+      contexto.strokeStyle = corBorda;
+      contexto.globalAlpha = i === 0 ? 0.9 : 0.45;
       contexto.beginPath();
       contexto.moveTo(margem.esquerda, y);
       contexto.lineTo(margem.esquerda + largura, y);
       contexto.stroke();
-      contexto.fillText(String(Math.round(maior * i / 4)), 8, y + 4);
+      contexto.globalAlpha = 1;
+      contexto.fillStyle = corSuave;
+      contexto.textAlign = 'right';
+      contexto.fillText(String(valor), margem.esquerda - 8, y + 4);
     }
-    const xDe = (i) => margem.esquerda + (pontos.length === 1 ? largura / 2 : (largura * i) / (pontos.length - 1));
-    const yDe = (v) => margem.topo + altura - (v / maior) * altura;
-    contexto.beginPath();
-    pontos.forEach((ponto, i) => { const x = xDe(i); const y = yDe(ponto.total); i ? contexto.lineTo(x, y) : contexto.moveTo(x, y); });
-    contexto.lineTo(xDe(pontos.length - 1), margem.topo + altura);
-    contexto.lineTo(xDe(0), margem.topo + altura);
-    contexto.closePath();
-    contexto.fillStyle = corPrimaria;
-    contexto.globalAlpha = .45;
-    contexto.fill();
-    contexto.globalAlpha = 1;
-    contexto.beginPath();
-    pontos.forEach((ponto, i) => { const x = xDe(i); const y = yDe(ponto.total); i ? contexto.lineTo(x, y) : contexto.moveTo(x, y); });
-    contexto.strokeStyle = corPrimaria;
-    contexto.lineWidth = 2.5;
-    contexto.stroke();
-    contexto.fillStyle = corErro;
+
+    const passo = largura / pontos.length;
+    const larguraBarra = Math.max(7, Math.min(34, passo * 0.68));
     pontos.forEach((ponto, i) => {
-      if (!ponto.problemas) return;
-      contexto.beginPath();
-      contexto.arc(xDe(i), yDe(ponto.problemas), 4, 0, Math.PI * 2);
-      contexto.fill();
+      const centro = margem.esquerda + passo * i + passo / 2;
+      const x = centro - larguraBarra / 2;
+      const alturaTotal = Math.max(2, (ponto.total / maior) * altura);
+      const alturaProblemas = ponto.total ? (ponto.problemas / ponto.total) * alturaTotal : 0;
+      const yTopo = margem.topo + altura - alturaTotal;
+
+      contexto.fillStyle = corPrimaria;
+      contexto.fillRect(x, yTopo, larguraBarra, alturaTotal);
+      if (alturaProblemas > 0) {
+        contexto.fillStyle = corErro;
+        contexto.fillRect(x, margem.topo + altura - alturaProblemas, larguraBarra, alturaProblemas);
+      }
+      if (ponto === pico) {
+        contexto.strokeStyle = corTexto;
+        contexto.lineWidth = 2;
+        contexto.strokeRect(x - 2, yTopo - 2, larguraBarra + 4, alturaTotal + 2);
+        contexto.fillStyle = corTexto;
+        contexto.font = '700 13px system-ui';
+        contexto.textAlign = 'center';
+        const rotulo = `pico: ${ponto.total}`;
+        const xRotulo = Math.min(Math.max(centro, margem.esquerda + 34), larguraCss - margem.direita - 34);
+        contexto.fillText(rotulo, xRotulo, Math.max(16, yTopo - 9));
+        contexto.font = '13px system-ui';
+      }
     });
-    contexto.fillStyle = corTexto;
+
     const formatoHora = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-    contexto.fillText(formatoHora.format(pontos[0].inicio), margem.esquerda, alturaCss - 10);
-    const ultimo = formatoHora.format(pontos[pontos.length - 1].inicio);
-    contexto.fillText(ultimo, Math.max(margem.esquerda, larguraCss - margem.direita - contexto.measureText(ultimo).width), alturaCss - 10);
-    $('legenda-tempo').textContent = 'Área azul: total de registros no intervalo. Pontos vermelhos: avisos, erros e críticos.';
+    const indicesRotulo = [...new Set([0, Math.floor((pontos.length - 1) / 2), pontos.length - 1])];
+    contexto.fillStyle = corSuave;
+    indicesRotulo.forEach((i, posicao) => {
+      const centro = margem.esquerda + passo * i + passo / 2;
+      contexto.textAlign = posicao === 0 ? 'left' : (posicao === indicesRotulo.length - 1 ? 'right' : 'center');
+      const x = posicao === 0 ? margem.esquerda : (posicao === indicesRotulo.length - 1 ? larguraCss - margem.direita : centro);
+      contexto.fillText(formatoHora.format(pontos[i].inicio), x, alturaCss - 12);
+    });
+    contexto.textAlign = 'left';
+
+    $('legenda-tempo').innerHTML = `
+      <span class="legenda-item"><span class="legenda-cor legenda-normal"></span>Registros sem problema (${totalGrafico - problemasGrafico})</span>
+      <span class="legenda-item"><span class="legenda-cor legenda-problema"></span>Avisos, erros e críticos (${problemasGrafico})</span>`;
+    $('resumo-pico').innerHTML = `<strong>Pico:</strong> ${pico.total} registro(s) no intervalo iniciado em ${formatarData(pico.inicio)}, sendo ${pico.problemas} problema(s).`;
   }
 
   window.addEventListener('resize', () => { if (todosRegistros.length) desenharGraficoTempo(); });
@@ -746,12 +809,18 @@ if (typeof document !== 'undefined') {
       avisarExportacao(texto);
     }
   });
+  // Exemplo fictício inicial: mostra os gráficos sem fingir que são dados reais.
+  $('texto-log').value = EXEMPLO_LOG;
+  analisarTexto(EXEMPLO_LOG, 'Exemplo fictício carregado automaticamente', {
+    rolar: false,
+    aviso: 'Exemplo fictício carregado para você conferir os gráficos. Cole ou importe o seu log para substituir estes registros.'
+  });
 }
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     NIVEIS, analisarLinha, analisarLogs, resumir, contarPor, normalizarMensagem,
-    mensagensRepetidas, agruparPorTempo, gerarInsights, filtrarRegistros,
+    mensagensRepetidas, agruparPorTempo, encontrarPico, gerarInsights, filtrarRegistros,
     mascararTexto, gerarCsv, gerarRelatorio, EXEMPLO_LOG
   };
 }

@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const {
-  analisarLinha, analisarLogs, resumir, mensagensRepetidas, agruparPorTempo,
+  analisarLinha, analisarLogs, resumir, mensagensRepetidas, agruparPorTempo, encontrarPico,
   gerarInsights, filtrarRegistros, mascararTexto, gerarCsv, gerarRelatorio, EXEMPLO_LOG
 } = require('../script.js');
 
@@ -65,11 +65,11 @@ verificar('ignora linhas vazias e respeita limite', () => {
 verificar('resume níveis, problemas, período e serviços', () => {
   const { registros } = analisarLogs(EXEMPLO_LOG);
   const resumo = resumir(registros);
-  assert.equal(resumo.total, 12);
+  assert.equal(resumo.total, 36);
   assert.equal(resumo.porNivel.CRITICAL, 1);
-  assert.equal(resumo.porNivel.ERROR, 4);
-  assert.equal(resumo.porNivel.WARN, 3);
-  assert.equal(resumo.problemas, 8);
+  assert.equal(resumo.porNivel.ERROR, 9);
+  assert.equal(resumo.porNivel.WARN, 9);
+  assert.equal(resumo.problemas, 19);
   assert.ok(resumo.primeiraData < resumo.ultimaData);
   assert.ok(resumo.servicosUnicos >= 5);
 });
@@ -90,8 +90,8 @@ verificar('agrupa volume por tempo com problemas separados', () => {
   const { registros } = analisarLogs(EXEMPLO_LOG);
   const pontos = agruparPorTempo(registros);
   assert.ok(pontos.length > 1);
-  assert.equal(pontos.reduce((soma, p) => soma + p.total, 0), 12);
-  assert.equal(pontos.reduce((soma, p) => soma + p.problemas, 0), 8);
+  assert.equal(pontos.reduce((soma, p) => soma + p.total, 0), 36);
+  assert.equal(pontos.reduce((soma, p) => soma + p.problemas, 0), 19);
 });
 
 verificar('gera leitura rápida sem afirmar causa raiz', () => {
@@ -104,16 +104,16 @@ verificar('gera leitura rápida sem afirmar causa raiz', () => {
 
 verificar('filtra por nível, categoria, busca e problemas', () => {
   const { registros } = analisarLogs(EXEMPLO_LOG);
-  assert.equal(filtrarRegistros(registros, { nivel: 'ERROR' }).length, 4);
-  assert.equal(filtrarRegistros(registros, { categoria: 'Autenticação e acesso' }).length, 2);
-  assert.equal(filtrarRegistros(registros, { busca: 'banco de dados' }).length, 3);
-  assert.equal(filtrarRegistros(registros, { soProblemas: true }).length, 8);
+  assert.equal(filtrarRegistros(registros, { nivel: 'ERROR' }).length, 9);
+  assert.equal(filtrarRegistros(registros, { categoria: 'Autenticação e acesso' }).length, 4);
+  assert.equal(filtrarRegistros(registros, { busca: 'banco de dados' }).length, 4);
+  assert.equal(filtrarRegistros(registros, { soProblemas: true }).length, 19);
 });
 
 verificar('ordena por gravidade e por data', () => {
   const { registros } = analisarLogs(EXEMPLO_LOG);
   assert.equal(filtrarRegistros(registros, { ordenacao: 'gravidade' })[0].nivel, 'CRITICAL');
-  assert.equal(filtrarRegistros(registros, { ordenacao: 'recentes' })[0].servico, 'backup');
+  assert.equal(filtrarRegistros(registros, { ordenacao: 'recentes' })[0].servico, 'sistema');
 });
 
 verificar('mascara IP e e-mail', () => {
@@ -145,7 +145,15 @@ verificar('relatório respeita filtro recebido', () => {
   const { registros } = analisarLogs(EXEMPLO_LOG);
   const erros = filtrarRegistros(registros, { nivel: 'ERROR' });
   const relatorio = gerarRelatorio(erros, registros, true);
-  assert.match(relatorio, /Registros no relatório: 4 de 12/);
+  assert.match(relatorio, /Registros no relatório: 9 de 36/);
+});
+
+verificar('identifica o pico de volume e seus problemas', () => {
+  const { registros } = analisarLogs(EXEMPLO_LOG);
+  const pico = encontrarPico(agruparPorTempo(registros, 18));
+  assert.equal(pico.total, 8);
+  assert.equal(pico.problemas, 8);
+  assert.equal(encontrarPico([]), null);
 });
 
 console.log(`\n${total} verificações aprovadas, sem falhas.`);
