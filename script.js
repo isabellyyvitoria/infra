@@ -483,6 +483,53 @@ const EXEMPLO_LOG = [
   '2026-12-29 09:20:03 INFO [sistema] Serviço de monitoramento reiniciou e voltou a responder'
 ].join('\n');
 
+
+const EXEMPLO_VENDAS = [
+  '2026-12-29 08:02:11 INFO [site] Pedido 1041 aprovado R$ 189,90 cartão',
+  '2026-12-29 08:05:40 INFO [app] Pedido 1042 aprovado R$ 74,50 Pix',
+  '2026-12-29 08:09:03 WARN [site] Pagamento recusado pedido 1043 cartão sem limite',
+  '2026-12-29 08:12:27 INFO [loja] Venda balcão R$ 320,00 débito',
+  '2026-12-29 08:15:51 INFO [site] Pedido 1044 aprovado R$ 459,00 Pix',
+  '2026-12-29 08:18:19 WARN [app] Carrinho abandonado após cálculo do frete',
+  '2026-12-29 08:21:44 INFO [app] Pedido 1045 aprovado R$ 129,90 cartão',
+  '2026-12-29 08:24:08 ERROR [pagamento] Falha ao confirmar Pix pedido 1046 timeout',
+  '2026-12-29 08:26:33 INFO [site] Pedido 1047 aprovado R$ 89,90 boleto',
+  '2026-12-29 08:29:57 INFO [loja] Venda balcão R$ 210,00 Pix',
+  '2026-12-29 08:33:12 WARN [site] Pagamento recusado pedido 1048 dados inválidos',
+  '2026-12-29 08:36:48 INFO [app] Pedido 1049 aprovado R$ 549,00 cartão',
+  '2026-12-29 08:40:21 INFO [site] Pedido 1050 aprovado R$ 64,90 Pix',
+  '2026-12-29 08:44:05 ERROR [estoque] Produto sem saldo para pedido 1051',
+  '2026-12-29 08:47:39 INFO [loja] Venda balcão R$ 145,00 crédito',
+  '2026-12-29 08:51:16 INFO [site] Pedido 1052 aprovado R$ 279,90 Pix',
+  '2026-12-29 08:55:02 WARN [app] Cupom expirado aplicado no carrinho',
+  '2026-12-29 08:58:44 INFO [app] Pedido 1053 aprovado R$ 99,90 cartão',
+  '2026-12-29 09:02:18 INFO [site] Pedido 1054 aprovado R$ 719,00 Pix',
+  '2026-12-29 09:06:51 WARN [pagamento] Confirmação lenta do provedor 4200 ms',
+  '2026-12-29 09:10:27 INFO [loja] Venda balcão R$ 388,00 Pix',
+  '2026-12-29 09:14:09 INFO [site] Pedido 1055 aprovado R$ 154,90 cartão'
+].join('\n');
+
+const EXEMPLO_SERVICOS = [
+  '2026-12-29 08:00:05 INFO [api] Serviço respondeu em 120 ms',
+  '2026-12-29 08:03:18 INFO [web] Página inicial carregada em 340 ms',
+  '2026-12-29 08:06:42 INFO [banco] Consulta principal em 45 ms',
+  '2026-12-29 08:09:27 WARN [api] Resposta lenta 1800 ms na rota de relatórios',
+  '2026-12-29 08:12:51 INFO [cache] Cache aquecido com dados frequentes',
+  '2026-12-29 08:15:14 INFO [web] "GET /vagas HTTP/1.1" 200 192.168.0.31',
+  '2026-12-29 08:18:39 WARN [banco] Fila de conexões acima do normal',
+  '2026-12-29 08:21:02 ERROR [api] Falha ao conectar no banco de dados',
+  '2026-12-29 08:23:47 ERROR [web] "POST /pedidos HTTP/1.1" 503 10.0.0.18',
+  '2026-12-29 08:26:20 WARN [api] Timeout ao chamar serviço de pagamento',
+  '2026-12-29 08:29:55 INFO [api] Conexão com o banco de dados restabelecida',
+  '2026-12-29 08:33:11 INFO [web] "GET /inicio HTTP/1.1" 200 192.168.0.25',
+  '2026-12-29 08:36:48 INFO [backup] Cópia de segurança concluída',
+  '2026-12-29 08:40:22 WARN [worker] Disco de dados com 82% de uso',
+  '2026-12-29 08:44:09 INFO [api] Verificação de saúde concluída',
+  '2026-12-29 08:48:37 INFO [cache] Limpeza de chaves expiradas concluída',
+  '2026-12-29 08:52:15 WARN [rede] Certificado TLS vence em 15 dias',
+  '2026-12-29 08:56:40 INFO [sistema] Monitoramento respondeu normalmente'
+].join('\n');
+
 /* Interface do navegador. */
 if (typeof document !== 'undefined') {
   const $ = (id) => document.getElementById(id);
@@ -491,21 +538,9 @@ if (typeof document !== 'undefined') {
   let quantidadeVisivel = 100;
   let arquivoAtual = null;
   let origemAnalise = '';
+  let filtroNivel = '';
+  let filtroFonte = '';
 
-  const temaSalvo = localStorage.getItem('analisador-logs-tema');
-  if (temaSalvo === 'claro') document.body.classList.add('claro');
-  atualizarBotaoTema();
-
-  function atualizarBotaoTema() {
-    $('botao-tema').textContent = document.body.classList.contains('claro') ? 'Tema escuro' : 'Tema claro';
-  }
-
-  $('botao-tema').addEventListener('click', () => {
-    document.body.classList.toggle('claro');
-    localStorage.setItem('analisador-logs-tema', document.body.classList.contains('claro') ? 'claro' : 'escuro');
-    atualizarBotaoTema();
-    if (todosRegistros.length) desenharGraficoTempo();
-  });
 
   function avisar(mensagem, erro = false) {
     const aviso = $('aviso-entrada');
@@ -522,35 +557,24 @@ if (typeof document !== 'undefined') {
     origemAnalise = origem;
     todosRegistros = resultado.registros;
     quantidadeVisivel = 100;
-    preencherFiltros();
     atualizarTudo();
-    $('estado-entrada').textContent = `${origem}: ${resultado.totalLinhas} linha(s) encontrada(s)`;
     avisar(opcoes.aviso || (resultado.truncado
       ? 'Análise concluída com as primeiras 50.000 linhas. O arquivo era maior que o limite de leitura.'
       : `Análise concluída: ${todosRegistros.length} registro(s) classificado(s).`));
-    if (opcoes.rolar !== false) $('painel').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  $('botao-filtros').addEventListener('click', () => {
-    const lateral = $('lateral-filtros');
-    const aberta = lateral.classList.toggle('aberta');
-    $('botao-filtros').setAttribute('aria-expanded', String(aberta));
-    $('botao-filtros').textContent = aberta ? 'Fechar filtros' : 'Filtros';
-  });
 
   function mostrarArquivoSelecionado(arquivo) {
     arquivoAtual = arquivo;
     $('nome-arquivo').textContent = arquivo.name;
-    $('detalhes-arquivo').textContent = `${descreverFormatoArquivo(arquivo.name)} · ${formatarTamanho(arquivo.size)}`;
     $('arquivo-selecionado').classList.remove('oculto');
-    $('botao-arquivo').textContent = 'Selecionar outro arquivo';
+    $('botao-arquivo').textContent = 'Trocar arquivo';
   }
 
   function limparArquivoSelecionado() {
     arquivoAtual = null;
     $('arquivo-log').value = '';
     $('nome-arquivo').textContent = '';
-    $('detalhes-arquivo').textContent = '';
     $('arquivo-selecionado').classList.add('oculto');
     $('botao-arquivo').textContent = 'Selecionar arquivo';
   }
@@ -562,11 +586,10 @@ if (typeof document !== 'undefined') {
     $('texto-log').value = '';
     limparArquivoSelecionado();
     $('painel').classList.add('oculto');
-    $('resumo-analise').classList.add('oculto');
     $('explorador').classList.add('oculto');
+    $('resumo-info').classList.add('oculto');
     $('exportacao').classList.add('oculto');
     $('lateral-filtros').classList.add('oculto');
-    $('estado-entrada').textContent = 'Nenhum log analisado ainda';
     avisar(mensagem);
   }
 
@@ -589,28 +612,6 @@ if (typeof document !== 'undefined') {
     } else {
       limparArquivoSelecionado();
       avisar('Arquivo removido da seleção. A análise atual foi mantida.');
-    }
-  });
-
-  $('botao-colar').addEventListener('click', async () => {
-    if (!navigator.clipboard?.readText) {
-      $('texto-log').focus();
-      avisar('Este navegador não liberou o botão de colar. Toque na caixa de texto, segure e escolha Colar.', true);
-      return;
-    }
-    try {
-      const texto = await navigator.clipboard.readText();
-      if (!texto.trim()) {
-        $('texto-log').focus();
-        avisar('A área de transferência está vazia. Copie o log primeiro ou cole manualmente na caixa.', true);
-        return;
-      }
-      limparArquivoSelecionado();
-      $('texto-log').value = texto;
-      analisarTexto(texto, 'Texto colado da área de transferência');
-    } catch {
-      $('texto-log').focus();
-      avisar('O navegador bloqueou a leitura automática. Toque na caixa de texto, segure e escolha Colar.', true);
     }
   });
 
@@ -657,9 +658,6 @@ if (typeof document !== 'undefined') {
   let profundidadeArrasto = 0;
   function atualizarArrasto(ativo) {
     area.classList.toggle('arrastando', ativo);
-    $('texto-arrastar').innerHTML = ativo
-      ? '<strong>Solte o arquivo para analisar</strong><span>Ele continua no seu aparelho</span>'
-      : '<strong>Arraste o arquivo para cá</strong><span>ou toque no botão grande abaixo</span>';
   }
   area.addEventListener('dragenter', (e) => { e.preventDefault(); profundidadeArrasto += 1; atualizarArrasto(true); });
   area.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; atualizarArrasto(true); });
@@ -684,39 +682,16 @@ if (typeof document !== 'undefined') {
     document.addEventListener(evento, (e) => e.preventDefault());
   }
 
-  function preencherSelect(select, valores) {
-    const atual = select.value;
-    select.innerHTML = '<option value="">Todos</option>';
-    for (const valor of valores) {
-      const opcao = document.createElement('option');
-      opcao.value = valor;
-      opcao.textContent = valor;
-      select.append(opcao);
-    }
-    if (valores.includes(atual)) select.value = atual;
-  }
-
-  function preencherFiltros() {
-    preencherSelect($('filtro-categoria'), contarPor(todosRegistros, 'categoria').map((i) => i.nome));
-    preencherSelect($('filtro-servico'), contarPor(todosRegistros, 'servico').map((i) => i.nome));
-  }
-
   function filtrosAtuais() {
     return {
       busca: $('filtro-busca').value,
-      nivel: $('filtro-nivel').value,
-      categoria: $('filtro-categoria').value,
-      servico: $('filtro-servico').value,
-      ordenacao: $('ordenacao').value,
+      nivel: filtroNivel,
+      servico: filtroFonte,
       periodoMinutos: Number($('filtro-periodo').value) || 0,
-      soProblemas: $('filtro-problemas').checked
     };
   }
 
-  for (const id of ['filtro-busca', 'filtro-nivel', 'filtro-categoria', 'filtro-servico', 'ordenacao', 'filtro-problemas']) {
-    $(id).addEventListener('input', () => { quantidadeVisivel = 100; atualizarExplorador(); });
-    $(id).addEventListener('change', () => { quantidadeVisivel = 100; atualizarExplorador(); });
-  }
+  $('filtro-busca').addEventListener('input', () => { quantidadeVisivel = 100; atualizarExplorador(); });
 
   $('filtro-periodo').addEventListener('change', () => {
     quantidadeVisivel = 100;
@@ -734,14 +709,14 @@ if (typeof document !== 'undefined') {
   $('contagem-niveis').addEventListener('click', (evento) => {
     const botao = evento.target.closest('[data-nivel]');
     if (!botao) return;
-    $('filtro-nivel').value = $('filtro-nivel').value === botao.dataset.nivel ? '' : botao.dataset.nivel;
+    filtroNivel = filtroNivel === botao.dataset.nivel ? '' : botao.dataset.nivel;
     quantidadeVisivel = 100;
     atualizarExplorador();
   });
   $('lista-fontes').addEventListener('click', (evento) => {
     const botao = evento.target.closest('[data-fonte]');
     if (!botao) return;
-    $('filtro-servico').value = $('filtro-servico').value === botao.dataset.fonte ? '' : botao.dataset.fonte;
+    filtroFonte = filtroFonte === botao.dataset.fonte ? '' : botao.dataset.fonte;
     quantidadeVisivel = 100;
     atualizarExplorador();
   });
@@ -763,65 +738,14 @@ if (typeof document !== 'undefined') {
   }
 
   function atualizarTudo() {
-    const resumo = resumir(todosRegistros);
     $('painel').classList.remove('oculto');
-    $('resumo-analise').classList.remove('oculto');
-    $('origem-grafico').textContent = origemAnalise || 'Registros analisados';
-    desenharContagens(resumo);
+    desenharContagens(resumir(todosRegistros));
     $('explorador').classList.remove('oculto');
     $('exportacao').classList.remove('oculto');
     $('lateral-filtros').classList.remove('oculto');
-    $('periodo-log').textContent = resumo.primeiraData
-      ? `${formatarData(resumo.primeiraData)} até ${formatarData(resumo.ultimaData)}`
-      : 'Sem datas reconhecíveis';
-    desenharIndicadores(resumo);
-    desenharBarras($('grafico-niveis'), Object.entries(resumo.porNivel)
-      .filter(([, total]) => total > 0)
-      .map(([nivel, total]) => ({ nome: NIVEIS[nivel].rotulo, total, classe: `barra-nivel-${nivel}` })), resumo.total);
-    desenharBarras($('grafico-categorias'), resumo.categorias.slice(0, 8), resumo.total);
-    desenharBarras($('grafico-servicos'), resumo.servicos.slice(0, 8), resumo.total);
-    $('insights').innerHTML = gerarInsights(todosRegistros, resumo)
-      .map((item) => `<li>${escaparHtml(item)}</li>`).join('');
-    const repetidas = mensagensRepetidas(todosRegistros);
-    $('repetidas').innerHTML = repetidas.length
-      ? `<table><thead><tr><th class="numero">Vezes</th><th>Mensagem (padrão)</th></tr></thead><tbody>${
-          repetidas.map((item) => `<tr><td class="numero">${item.total}</td><td><code>${escaparHtml(item.mensagem)}</code></td></tr>`).join('')
-        }</tbody></table>`
-      : '<p class="nota">Nenhuma mensagem encontrada.</p>';
+    $('resumo-info').classList.remove('oculto');
     desenharGraficoTempo();
     atualizarExplorador();
-  }
-
-  function desenharIndicadores(resumo) {
-    const linhas = [
-      ['Registros analisados', resumo.total],
-      ['Críticos', resumo.porNivel.CRITICAL],
-      ['Erros', resumo.porNivel.ERROR],
-      ['Avisos', resumo.porNivel.WARN],
-      ['Problemas (aviso + erro + crítico)', `${resumo.taxaProblemas.toFixed(1).replace('.', ',')}%`],
-      ['Serviços identificados', resumo.servicosUnicos]
-    ];
-    $('indicadores').innerHTML = `<table><tbody>${
-      linhas.map(([rotulo, valor]) => `<tr><td>${rotulo}</td><td class="numero"><strong>${valor}</strong></td></tr>`).join('')
-    }</tbody></table>`;
-  }
-
-  function desenharBarras(container, itens, totalBase = 0) {
-    if (!itens.length) {
-      container.innerHTML = '<p class="nota">Sem dados para mostrar.</p>';
-      return;
-    }
-    const maior = Math.max(...itens.map((item) => item.total), 1);
-    const base = totalBase || itens.reduce((soma, item) => soma + item.total, 0);
-    container.innerHTML = `<table><tbody>${itens.map((item) => {
-      const percentual = base ? (item.total / base) * 100 : 0;
-      return `
-      <tr>
-        <td>${escaparHtml(item.nome)}</td>
-        <td class="barra-celula"><span class="barra-preenchimento ${item.classe || ''}" style="width:${Math.max(3, (item.total / maior) * 100)}%"></span></td>
-        <td class="numero valor-grafico"><strong>${item.total}</strong><small>${percentual.toFixed(1).replace('.', ',')}%</small></td>
-      </tr>`;
-    }).join('')}</tbody></table>`;
   }
 
   function desenharGraficoTempo() {
@@ -829,7 +753,7 @@ if (typeof document !== 'undefined') {
     const pontos = agruparPorTempo(filtrarRegistros(todosRegistros, { periodoMinutos: Number($('filtro-periodo').value) || 0 }), 18);
     const contexto = canvas.getContext('2d');
     const larguraCss = canvas.clientWidth || 600;
-    const alturaCss = larguraCss < 520 ? 132 : 172;
+    const alturaCss = larguraCss < 520 ? 118 : 150;
     const escala = window.devicePixelRatio || 1;
     canvas.width = larguraCss * escala;
     canvas.height = alturaCss * escala;
@@ -846,8 +770,6 @@ if (typeof document !== 'undefined') {
       contexto.fillStyle = corSuave;
       contexto.font = '16px system-ui';
       contexto.fillText('Sem datas reconhecíveis para montar o gráfico.', 14, 38);
-      $('legenda-tempo').textContent = 'Os gráficos de nível, categoria e fonte continuam disponíveis abaixo.';
-      $('resumo-pico').textContent = '';
       return;
     }
 
@@ -921,29 +843,6 @@ if (typeof document !== 'undefined') {
     contexto.lineCap = 'round';
     contexto.stroke();
 
-    // pontos vermelhos nos intervalos com problemas e marcador do pico
-    coordenadas.forEach(({ ponto, x, y }) => {
-      if (ponto.problemas > 0) {
-        contexto.beginPath();
-        contexto.arc(x, y, 4, 0, Math.PI * 2);
-        contexto.fillStyle = corErro;
-        contexto.fill();
-      }
-      if (ponto === pico) {
-        contexto.beginPath();
-        contexto.arc(x, y, 6, 0, Math.PI * 2);
-        contexto.strokeStyle = corTexto;
-        contexto.lineWidth = 2;
-        contexto.stroke();
-        contexto.fillStyle = corTexto;
-        contexto.font = '700 11px system-ui';
-        contexto.textAlign = 'center';
-        const xRotulo = Math.min(Math.max(x, margem.esquerda + 34), larguraCss - margem.direita - 34);
-        contexto.fillText(`pico: ${ponto.total}`, xRotulo, Math.max(14, y - 10));
-        contexto.font = '11px system-ui';
-      }
-    });
-
     // eixo de tempo: horários espaçados, sem amontoar no celular
     const duracaoHoras = (pontos[pontos.length - 1].inicio - pontos[0].inicio) / 3600000;
     const formatoHora = new Intl.DateTimeFormat('pt-BR', duracaoHoras <= 48
@@ -967,39 +866,47 @@ if (typeof document !== 'undefined') {
     });
     contexto.textAlign = 'left';
 
-    $('legenda-tempo').innerHTML = `
-      <span class="legenda-item"><span class="legenda-cor legenda-normal"></span>Volume de registros (${totalGrafico})</span>
-      <span class="legenda-item"><span class="legenda-cor legenda-problema"></span>Intervalos com avisos, erros ou críticos (${problemasGrafico} problema(s))</span>`;
-    $('resumo-pico').innerHTML = `<strong>Pico:</strong> ${pico.total} registro(s) no intervalo iniciado em ${formatarData(pico.inicio)}, sendo ${pico.problemas} problema(s).`;
   }
 
   window.addEventListener('resize', () => { if (todosRegistros.length) desenharGraficoTempo(); });
 
   function atualizarExplorador() {
     registrosFiltrados = filtrarRegistros(todosRegistros, filtrosAtuais());
-    $('contador-filtro').textContent = registrosFiltrados.length === todosRegistros.length
-      ? `${registrosFiltrados.length} logs encontrados`
-      : `${registrosFiltrados.length} logs encontrados (de ${todosRegistros.length})`;
     const visiveis = registrosFiltrados.slice(0, quantidadeVisivel);
     $('lista-registros').innerHTML = visiveis.length ? `
       <table class="tabela-registros">
-        <thead><tr><th>Data e hora</th><th>Fonte</th><th>Mensagem</th></tr></thead>
+        <thead><tr><th>Hora</th><th>Fonte</th><th>Mensagem</th></tr></thead>
         <tbody>${visiveis.map((registro) => `
           <tr>
-            <td class="hora" data-rotulo="Data e hora">${formatarData(registro.data)}</td>
-            <td class="fonte" data-rotulo="Fonte">${escaparHtml(registro.servico)}<br><span class="nota">${escaparHtml(registro.categoria)}${registro.http ? ` · HTTP ${registro.http}` : ''}</span></td>
-            <td class="mensagem" data-rotulo="Mensagem"><span class="nivel nivel-${registro.nivel}">${NIVEIS[registro.nivel].rotulo}</span> ${escaparHtml(registro.mensagem)}
-              <details>
-                <summary>linha original</summary>
-                <pre>${escaparHtml(registro.linhaOriginal)}</pre>
-              </details>
+            <td class="hora" >${formatarData(registro.data)}</td>
+            <td class="fonte">${escaparHtml(registro.servico)}</td>
+            <td class="mensagem" ><span class="nivel nivel-${registro.nivel}">${NIVEIS[registro.nivel].rotulo}</span> ${escaparHtml(registro.mensagem)}
             </td>
           </tr>`).join('')}
         </tbody>
       </table>`
       : '<p class="nota">Nenhum registro combina com os filtros atuais.</p>';
+    const resumo = resumir(registrosFiltrados);
+    const pico = encontrarPico(agruparPorTempo(registrosFiltrados, 18));
+    $('resumo-info').innerHTML = [
+      ['Registros', resumo.total],
+      ['Problemas', resumo.problemas],
+      ['Fonte principal', resumo.servicos[0]?.nome || '—'],
+      ['Pico', pico ? `${pico.total} às ${new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(pico.inicio)}` : '—']
+    ].map(([rotulo, valor]) => `<span><small>${rotulo}</small><strong>${escaparHtml(String(valor))}</strong></span>`).join('');
     $('botao-mais').classList.toggle('oculto', registrosFiltrados.length <= quantidadeVisivel);
   }
+
+  $('lista-exemplos').addEventListener('click', (evento) => {
+    const botao = evento.target.closest('[data-exemplo]');
+    if (!botao) return;
+    const dados = { vendas: EXEMPLO_VENDAS, servicos: EXEMPLO_SERVICOS, erros: EXEMPLO_LOG }[botao.dataset.exemplo];
+    document.querySelectorAll('.exemplo-item').forEach((item) => item.classList.toggle('ativo', item === botao));
+    filtroNivel = ''; filtroFonte = ''; $('filtro-busca').value = '';
+    limparArquivoSelecionado();
+    $('texto-log').value = dados;
+    analisarTexto(dados, 'Exemplo fictício', { aviso: '' });
+  });
 
   $('botao-mais').addEventListener('click', () => {
     quantidadeVisivel += 100;
@@ -1062,7 +969,7 @@ if (typeof document !== 'undefined') {
   $('texto-log').value = EXEMPLO_LOG;
   analisarTexto(EXEMPLO_LOG, 'Exemplo fictício', {
     rolar: false,
-    aviso: 'Exemplo fictício carregado para você conferir os gráficos. Cole ou importe o seu log para substituir estes registros.'
+    aviso: ''
   });
 }
 
@@ -1070,7 +977,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     NIVEIS, analisarLinha, analisarLogs, resumir, contarPor, normalizarMensagem,
     mensagensRepetidas, agruparPorTempo, encontrarPico, gerarInsights, filtrarRegistros,
-    mascararTexto, gerarCsv, gerarRelatorio, EXEMPLO_LOG,
+    mascararTexto, gerarCsv, gerarRelatorio, EXEMPLO_LOG, EXEMPLO_VENDAS, EXEMPLO_SERVICOS,
     extensaoArquivo, formatarTamanho, validarArquivoLog, descreverFormatoArquivo
   };
 }
