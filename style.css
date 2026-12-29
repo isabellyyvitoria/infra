@@ -216,3 +216,22 @@ thead th{background:#0e1a20}
   .tabela-manutencao{min-width:0}
   .sidebar nav a{font-size:14px}
 }
+
+/* Garantias, ciclo de vida e relacionamentos */
+.cards{grid-template-columns:repeat(6,1fr)}
+.card.garantia{border-top-color:var(--warn)} .card.garantia strong{color:var(--warn)}
+.ciclo{list-style:none;margin:10px 0 0;padding:0 0 0 18px;border-left:2px solid var(--line);display:flex;flex-direction:column;gap:12px}
+.ciclo li{position:relative;display:flex;flex-direction:column;gap:1px}
+.ciclo li::before{content:"";position:absolute;left:-24px;top:5px;width:10px;height:10px;border-radius:50%;background:var(--accent);border:2px solid var(--panel)}
+.ciclo-etapa{font-weight:700}
+.ciclo-texto{color:var(--muted);font-size:14px}
+.ciclo time{color:var(--muted);font-size:12.5px}
+.rel-titulo{margin:12px 0 6px;font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.rel-lista{display:flex;flex-wrap:wrap;gap:8px}
+@media (max-width:1100px){.cards{grid-template-columns:repeat(3,1fr)}}
+@media (max-width:900px){
+  .cards{grid-template-columns:1fr 1fr}
+  .card.manut{grid-column:auto}
+  .rel-lista{flex-direction:column}
+  .rel-lista .row-btn{width:100%;text-align:left}
+}

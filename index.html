@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="description" content="Central de Infraestrutura: organize servidores e equipamentos da matriz e das filiais em um painel limpo.">
 <title>Central de Infraestrutura</title>
-<link rel="stylesheet" href="style.css?v=18">
+<link rel="stylesheet" href="style.css?v=19">
 </head>
 <body>
 <div class="shell">
@@ -18,6 +18,7 @@
       <a href="#visao-geral" class="ativo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Visão geral</a>
       <a href="#equipamentos"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/></svg>Equipamentos</a>
       <a href="#manutencao"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.8 2.8-2.1-.7-.7-2.1z"/></svg>Manutenção</a>
+      <a href="#garantias"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6z"/><path d="m9 12 2 2 4-4"/></svg>Garantias</a>
       <a href="#historico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>Histórico</a>
     </nav>
     <div class="side-note">
@@ -44,6 +45,7 @@
       <article class="card ok"><span>Ativos</span><strong id="kpi-ativos">0</strong><small>em operação</small></article>
       <article class="card warn"><span>Em atenção</span><strong id="kpi-atencao">0</strong><small>manutenção ou alerta</small></article>
       <article class="card bad"><span>Inativos</span><strong id="kpi-inativos">0</strong><small>fora de operação</small></article>
+      <article class="card garantia"><span>Alertas de garantia</span><strong id="kpi-garantias">0</strong><small id="kpi-garantias-detalhe">nenhum alerta</small></article>
       <article class="card manut"><span>Manutenções pendentes</span><strong id="kpi-manutencoes">0</strong><small id="kpi-manutencoes-detalhe">nenhuma solicitação</small></article>
     </section>
 
@@ -53,11 +55,16 @@
       <article class="panel"><h2>Por situação</h2><div id="grafico-status" class="bars"></div></article>
     </section>
 
+    <section class="panel" id="garantias">
+      <div class="panel-head"><div><h2>Alertas de garantia</h2><p class="muted">Equipamentos em operação com garantia vencida ou vencendo em até 90 dias. Clique para abrir a ficha completa.</p></div></div>
+      <ul id="lista-garantias" class="history"></ul>
+    </section>
+
     <section class="panel" id="indicadores-unidade">
       <div class="panel-head"><div><h2>Indicadores por unidade</h2><p class="muted">Parque, situação e disponibilidade declarada de cada unidade.</p></div></div>
       <div class="table-wrap">
         <table class="tabela-unidades">
-          <thead><tr><th>Unidade</th><th>Total</th><th>Ativos</th><th>Em atenção</th><th>Inativos</th><th>Disponibilidade</th></tr></thead>
+          <thead><tr><th>Unidade</th><th>Setores</th><th>Total</th><th>Ativos</th><th>Em atenção</th><th>Inativos</th><th>Disponibilidade</th></tr></thead>
           <tbody id="tbody-unidades"></tbody>
         </table>
       </div>
@@ -72,9 +79,10 @@
         </label>
         <select id="filtro-unidade" aria-label="Filtrar por unidade"><option value="">Todas as unidades</option></select>
         <select id="filtro-tipo" aria-label="Filtrar por tipo"><option value="">Todos os tipos</option></select>
+        <select id="filtro-setor" aria-label="Filtrar por setor"><option value="">Todos os setores</option></select>
         <select id="filtro-status" aria-label="Filtrar por situação">
           <option value="">Todas as situações</option>
-          <option>Ativo</option><option>Em manutenção</option><option>Em atenção</option><option>Inativo</option>
+          <option>Ativo</option><option>Em manutenção</option><option>Em atenção</option><option>Inativo</option><option>Desativado</option><option>Substituído</option>
         </select>
       </div>
       <div class="estado-vazio oculto" id="estado-vazio">
@@ -85,7 +93,7 @@
       </div>
       <div class="table-wrap" id="table-wrap">
         <table>
-          <thead><tr><th>Equipamento</th><th>Unidade</th><th>Hostname / IP</th><th>Sistema</th><th>Responsável</th><th>Situação</th><th><span class="sr">Ações</span></th></tr></thead>
+          <thead><tr><th>Equipamento</th><th>Unidade</th><th>Hostname / IP</th><th>Sistema</th><th>Responsável</th><th>Garantia</th><th>Situação</th><th><span class="sr">Ações</span></th></tr></thead>
           <tbody id="tbody"></tbody>
         </table>
         <p id="vazio" class="vazio oculto">Nenhum equipamento encontrado com esses filtros.</p>
@@ -154,8 +162,11 @@
         <label>Responsável<input id="f-responsavel" placeholder="Equipe ou pessoa"></label>
         <label>Patrimônio / série<input id="f-patrimonio" placeholder="PAT-0001"></label>
         <label>Situação
-          <select id="f-status"><option>Ativo</option><option>Em manutenção</option><option>Em atenção</option><option>Inativo</option></select>
+          <select id="f-status"><option>Ativo</option><option>Em manutenção</option><option>Em atenção</option><option>Inativo</option><option>Desativado</option><option>Substituído</option></select>
         </label>
+        <label>Data de aquisição<input id="f-aquisicao" type="date"></label>
+        <label>Garantia até<input id="f-garantia" type="date"></label>
+        <label>Substituído por<select id="f-substituto"><option value="">— nenhum —</option></select></label>
       </div>
       <label>Observações<textarea id="f-obs" rows="3" placeholder="Função do equipamento, cuidados, próximos passos..."></textarea></label>
       <p class="erro oculto" id="form-erro" role="alert"></p>
@@ -200,6 +211,15 @@
     </div>
     <dl class="detalhe-campos" id="detalhe-campos"></dl>
     <div class="detalhe-historico">
+      <h3>Ciclo de vida</h3>
+      <p class="muted" id="detalhe-etapa"></p>
+      <ol id="detalhe-ciclo" class="ciclo"></ol>
+    </div>
+    <div class="detalhe-historico">
+      <h3>Equipamentos relacionados</h3>
+      <div id="detalhe-relacionados"></div>
+    </div>
+    <div class="detalhe-historico">
       <h3>Manutenções deste equipamento</h3>
       <ul id="detalhe-manutencoes-lista" class="history"></ul>
     </div>
@@ -242,6 +262,6 @@
 </div>
 
 <p class="toast oculto" id="toast" role="status" aria-live="polite"></p>
-<script src="script.js?v=18"></script>
+<script src="script.js?v=19"></script>
 </body>
 </html>

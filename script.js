@@ -4,7 +4,8 @@
    O núcleo (validação, filtros, resumo, CSV) fica separado da interface
    para poder ser testado sem navegador. */
 
-const STATUS = ['Ativo', 'Em manutenção', 'Em atenção', 'Inativo'];
+const STATUS = ['Ativo', 'Em manutenção', 'Em atenção', 'Inativo', 'Desativado', 'Substituído'];
+const FORA_DE_OPERACAO = ['Inativo', 'Desativado', 'Substituído'];
 const CATEGORIAS = ['Servidor', 'Computador', 'Notebook', 'Switch', 'Roteador', 'Firewall', 'Access Point', 'Impressora', 'Storage', 'Outro'];
 const STATUS_MANUTENCAO = ['Aberta', 'Em atendimento', 'Aguardando peça/terceiro', 'Concluída', 'Cancelada'];
 const PRIORIDADES = ['Baixa', 'Média', 'Alta', 'Crítica'];
@@ -27,12 +28,13 @@ function normalizarTexto(s) {
   return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 }
 
-function filtrar(itens, { busca = '', unidade = '', tipo = '', status = '' } = {}) {
+function filtrar(itens, { busca = '', unidade = '', tipo = '', status = '', setor = '' } = {}) {
   const termo = normalizarTexto(busca.trim());
   return itens.filter((i) => {
     if (unidade && i.unidade !== unidade) return false;
     if (tipo && i.tipo !== tipo) return false;
     if (status && i.status !== status) return false;
+    if (setor && i.local !== setor) return false;
     if (!termo) return true;
     const texto = normalizarTexto([i.nome, i.tipo, i.unidade, i.local, i.hostname, i.ip, i.so, i.responsavel, i.patrimonio].join(' '));
     return termo.split(/\s+/).every((p) => texto.includes(p));
@@ -53,20 +55,101 @@ function resumo(itens) {
     total: itens.length,
     ativos: itens.filter((i) => i.status === 'Ativo').length,
     atencao: itens.filter((i) => i.status === 'Em manutenção' || i.status === 'Em atenção').length,
-    inativos: itens.filter((i) => i.status === 'Inativo').length,
+    inativos: itens.filter((i) => FORA_DE_OPERACAO.includes(i.status)).length,
+    desativados: itens.filter((i) => i.status === 'Desativado').length,
+    substituidos: itens.filter((i) => i.status === 'Substituído').length,
     unidades: new Set(itens.map((i) => i.unidade)).size,
   };
 }
 
 function ipDuplicado(itens, ip, ignorarId) {
   if (!ip) return null;
-  return itens.find((i) => i.ip === ip.trim() && i.id !== ignorarId && i.status !== 'Inativo') || null;
+  return itens.find((i) => i.ip === ip.trim() && i.id !== ignorarId && !FORA_DE_OPERACAO.includes(i.status)) || null;
 }
 
 function hostnameDuplicado(itens, host, ignorarId) {
   if (!host) return null;
   const alvo = host.trim().toLowerCase();
-  return itens.find((i) => (i.hostname || '').toLowerCase() === alvo && i.id !== ignorarId && i.status !== 'Inativo') || null;
+  return itens.find((i) => (i.hostname || '').toLowerCase() === alvo && i.id !== ignorarId && !FORA_DE_OPERACAO.includes(i.status)) || null;
+}
+
+function dataValida(valor) {
+  if (!valor) return true;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(valor)) return false;
+  const d = new Date(valor + 'T00:00:00Z');
+  return !isNaN(d) && d.toISOString().slice(0, 10) === valor;
+}
+
+function diasEntre(de, ate) {
+  return Math.round((new Date(ate + 'T00:00:00Z') - new Date(de + 'T00:00:00Z')) / 86400000);
+}
+
+function situacaoGarantia(item, hoje) {
+  const dataHoje = hoje || new Date().toISOString().slice(0, 10);
+  if (!item.garantiaAte || !dataValida(item.garantiaAte)) {
+    return { estado: 'sem-garantia', rotulo: 'Sem garantia registrada', diasRestantes: null };
+  }
+  const dias = diasEntre(dataHoje, item.garantiaAte);
+  if (dias < 0) return { estado: 'vencida', rotulo: `Garantia vencida há ${-dias} dia(s)`, diasRestantes: dias };
+  if (dias <= 90) return { estado: 'vencendo', rotulo: dias === 0 ? 'Garantia vence hoje' : `Garantia vence em ${dias} dia(s)`, diasRestantes: dias };
+  return { estado: 'vigente', rotulo: `Garantia vigente (${dias} dias restantes)`, diasRestantes: dias };
+}
+
+function alertasGarantia(itens, hoje) {
+  return itens
+    .map((item) => ({ item, garantia: situacaoGarantia(item, hoje) }))
+    .filter(({ item, garantia }) => !FORA_DE_OPERACAO.includes(item.status) && (garantia.estado === 'vencida' || garantia.estado === 'vencendo'))
+    .sort((a, b) => a.garantia.diasRestantes - b.garantia.diasRestantes || a.item.nome.localeCompare(b.item.nome));
+}
+
+function resumoGarantias(itens, hoje) {
+  const estados = itens.map((i) => situacaoGarantia(i, hoje).estado);
+  return {
+    vigentes: estados.filter((e) => e === 'vigente').length,
+    vencendo: estados.filter((e) => e === 'vencendo').length,
+    vencidas: estados.filter((e) => e === 'vencida').length,
+    semGarantia: estados.filter((e) => e === 'sem-garantia').length,
+    alertas: alertasGarantia(itens, hoje).length,
+  };
+}
+
+function relacionados(item, itens) {
+  const outros = itens.filter((i) => i.id !== item.id);
+  return {
+    mesmoSetor: item.local ? outros.filter((i) => i.unidade === item.unidade && i.local === item.local) : [],
+    mesmaUnidade: outros.filter((i) => i.unidade === item.unidade && !(item.local && i.local === item.local)),
+    substituto: item.substituidoPorId ? itens.find((i) => i.id === item.substituidoPorId) || null : null,
+    substitui: outros.filter((i) => i.substituidoPorId === item.id),
+  };
+}
+
+const ETAPA_POR_STATUS = {
+  'Ativo': 'Em operação', 'Em manutenção': 'Manutenção', 'Em atenção': 'Em operação',
+  'Inativo': 'Desativação', 'Desativado': 'Desativação', 'Substituído': 'Substituição',
+};
+
+function cicloDeVida(item, manutencoes = []) {
+  const eventos = [];
+  const historico = [...(item.historico || [])].sort((a, b) => String(a.quando).localeCompare(String(b.quando)));
+  const cadastro = historico.find((h) => h.acao === 'cadastro') || historico[0];
+  if (cadastro) eventos.push({ quando: cadastro.quando, etapa: 'Cadastro', texto: 'Equipamento cadastrado na central.' });
+  if (item.aquisicao) eventos.push({ quando: item.aquisicao, etapa: 'Aquisição', texto: 'Data de aquisição registrada.' });
+  for (const h of historico) {
+    for (const m of h.mudancas || []) {
+      if (m.campo !== 'status') continue;
+      const etapa = m.para === 'Ativo' && (m.de === 'Em manutenção' || FORA_DE_OPERACAO.includes(m.de))
+        ? 'Retorno à operação' : ETAPA_POR_STATUS[m.para];
+      if (etapa) eventos.push({ quando: h.quando, etapa, texto: `Situação alterada de ${m.de} para ${m.para}.` });
+    }
+  }
+  for (const m of manutencoes.filter((x) => x.equipamentoId === item.id)) {
+    eventos.push({ quando: m.abertaEm, etapa: 'Manutenção', texto: `Solicitação aberta: ${m.titulo}.` });
+    if (m.status === 'Concluída' && m.concluidaEm) {
+      eventos.push({ quando: m.concluidaEm, etapa: 'Retorno à operação', texto: `Manutenção concluída: ${m.titulo}.` });
+    }
+  }
+  eventos.sort((a, b) => String(a.quando).localeCompare(String(b.quando)));
+  return { etapaAtual: ETAPA_POR_STATUS[item.status] || 'Em operação', eventos };
 }
 
 function validarEquipamento(dados, itens, ignorarId) {
@@ -76,12 +159,19 @@ function validarEquipamento(dados, itens, ignorarId) {
   if (dados.ip && !validarIP(dados.ip)) erros.push('IP inválido. Use o formato 192.168.0.10.');
   if (dados.hostname && !validarHostname(dados.hostname)) erros.push('Hostname inválido. Use letras, números e hífen, sem espaços.');
   if (!STATUS.includes(dados.status)) erros.push('Situação inválida.');
+  if (dados.aquisicao && !dataValida(dados.aquisicao)) erros.push('Data de aquisição inválida.');
+  if (dados.garantiaAte && !dataValida(dados.garantiaAte)) erros.push('Data de vencimento da garantia inválida.');
+  if (dataValida(dados.aquisicao) && dataValida(dados.garantiaAte) && dados.aquisicao && dados.garantiaAte && dados.garantiaAte < dados.aquisicao) {
+    erros.push('A garantia não pode vencer antes da aquisição.');
+  }
+  if (dados.substituidoPorId && dados.substituidoPorId === ignorarId) erros.push('Um equipamento não pode ser substituído por ele mesmo.');
+  if (dados.status === 'Substituído' && !dados.substituidoPorId) erros.push('Informe qual equipamento substituiu este.');
   const dupIp = ipDuplicado(itens, dados.ip, ignorarId);
   if (dupIp) erros.push(`O IP ${dados.ip.trim()} já está em uso por “${dupIp.nome}” (${dupIp.unidade}).`);
   const dupHost = hostnameDuplicado(itens, dados.hostname, ignorarId);
   if (dupHost) erros.push(`O hostname ${dados.hostname.trim()} já está em uso por “${dupHost.nome}” (${dupHost.unidade}).`);
   const patrimonio = String(dados.patrimonio || '').trim().toLowerCase();
-  const dupPatrimonio = patrimonio && itens.find((i) => String(i.patrimonio || '').trim().toLowerCase() === patrimonio && i.id !== ignorarId && i.status !== 'Inativo');
+  const dupPatrimonio = patrimonio && itens.find((i) => String(i.patrimonio || '').trim().toLowerCase() === patrimonio && i.id !== ignorarId && !FORA_DE_OPERACAO.includes(i.status));
   if (dupPatrimonio) erros.push(`O patrimônio ${dados.patrimonio.trim()} já está em uso por “${dupPatrimonio.nome}” (${dupPatrimonio.unidade}).`);
   return erros;
 }
@@ -91,9 +181,9 @@ function escaparCSV(valor) {
   return /[";\n]/.test(texto) ? '"' + texto.replace(/"/g, '""') + '"' : texto;
 }
 
-function gerarCSV(itens) {
-  const cabecalho = ['Nome', 'Tipo', 'Unidade', 'Local', 'Hostname', 'IP', 'Sistema operacional', 'Responsável', 'Patrimônio', 'Situação', 'Observações'];
-  const linhas = itens.map((i) => [i.nome, i.tipo, i.unidade, i.local, i.hostname, i.ip, i.so, i.responsavel, i.patrimonio, i.status, i.obs].map(escaparCSV).join(';'));
+function gerarCSV(itens, hoje) {
+  const cabecalho = ['Nome', 'Tipo', 'Unidade', 'Local', 'Hostname', 'IP', 'Sistema operacional', 'Responsável', 'Patrimônio', 'Situação', 'Data de aquisição', 'Garantia até', 'Situação da garantia', 'Substituído por', 'Observações'];
+  const linhas = itens.map((i) => [i.nome, i.tipo, i.unidade, i.local, i.hostname, i.ip, i.so, i.responsavel, i.patrimonio, i.status, i.aquisicao || '', i.garantiaAte || '', situacaoGarantia(i, hoje).rotulo, i.substituidoPorNome || '', i.obs].map(escaparCSV).join(';'));
   return '﻿' + [cabecalho.join(';'), ...linhas].join('\r\n');
 }
 
@@ -111,10 +201,20 @@ function exemplos(agora) {
     ['Storage de backup', 'Storage', 'Matriz', 'Sala de servidores', 'nas-backup', '192.168.10.20', 'Sistema próprio', 'Equipe de infraestrutura', 'PAT-0106', 'Ativo', 'Cópia diária dos servidores.'],
     ['Notebook reserva', 'Notebook', 'Filial Sul', 'Almoxarifado', 'nb-reserva-01', '', 'Windows', 'Suporte', 'PAT-0302', 'Inativo', 'Aguardando troca de bateria.'],
   ];
+  const somarDias = (dias) => {
+    const d = new Date(String(agora).slice(0, 10) + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() + dias);
+    return d.toISOString().slice(0, 10);
+  };
+  /* Garantias dos exemplos: uma vencendo, duas vencidas, demais vigentes. */
+  const garantiaEmDias = [400, 300, 500, 260, 45, 320, 280, -20, 180, 600, -100];
   return base.map((c, idx) => ({
     id: 'ex-' + (idx + 1),
     nome: c[0], tipo: c[1], unidade: c[2], local: c[3], hostname: c[4], ip: c[5],
     so: c[6], responsavel: c[7], patrimonio: c[8], status: c[9], obs: c[10],
+    aquisicao: somarDias(garantiaEmDias[idx] - 1095),
+    garantiaAte: somarDias(garantiaEmDias[idx]),
+    substituidoPorId: '', substituidoPorNome: '',
     historico: [{ quando: agora, acao: 'cadastro', texto: 'Equipamento cadastrado (exemplo).', mudancas: [] }],
   }));
 }
@@ -124,7 +224,8 @@ const CAMPOS = [
   ['nome', 'Nome'], ['tipo', 'Tipo'], ['unidade', 'Unidade'], ['local', 'Local / setor'],
   ['hostname', 'Hostname'], ['ip', 'IP'], ['so', 'Sistema operacional'],
   ['responsavel', 'Responsável'], ['patrimonio', 'Patrimônio / série'],
-  ['status', 'Situação'], ['obs', 'Observações'],
+  ['status', 'Situação'], ['aquisicao', 'Data de aquisição'], ['garantiaAte', 'Garantia até'],
+  ['substituidoPorNome', 'Substituído por'], ['obs', 'Observações'],
 ];
 
 function diferencas(antes, depois) {
@@ -161,7 +262,7 @@ function excluirEquipamento(itens, id, agora) {
   };
 }
 
-function indicadores(itens) {
+function indicadores(itens, hoje) {
   const total = itens.length;
   const pct = (n) => (total ? Math.round(n / total * 100) : 0);
   const porUnidade = contarPor(itens, 'unidade').map(({ nome, total: t }) => {
@@ -170,15 +271,19 @@ function indicadores(itens) {
     return {
       nome, total: t, ativos,
       atencao: daUnidade.filter((i) => i.status === 'Em manutenção' || i.status === 'Em atenção').length,
-      inativos: daUnidade.filter((i) => i.status === 'Inativo').length,
+      inativos: daUnidade.filter((i) => FORA_DE_OPERACAO.includes(i.status)).length,
       pctAtivos: t ? Math.round(ativos / t * 100) : 0,
       participacao: pct(t),
+      setores: [...new Set(daUnidade.map((i) => i.local).filter(Boolean))].sort(),
+      garantias: resumoGarantias(daUnidade, hoje),
     };
   });
   return {
     ...resumo(itens),
     porUnidade,
     porTipo: contarPor(itens, 'tipo').map((d) => ({ ...d, pct: pct(d.total) })),
+    garantias: resumoGarantias(itens, hoje),
+    porSetor: contarPor(itens.filter((i) => i.local), 'local').map((d) => ({ ...d, pct: pct(d.total) })),
     porStatus: STATUS.map((nome) => {
       const t = itens.filter((i) => i.status === nome).length;
       return { nome, total: t, pct: pct(t) };
@@ -275,7 +380,7 @@ function gerarCSVManutencoes(manutencoes) {
 }
 
 function gerarRelatorio(itens, manutencoes, agora) {
-  const ind = indicadores(itens);
+  const ind = indicadores(itens, String(agora).slice(0, 10));
   const man = resumoManutencoes(manutencoes, String(agora).slice(0, 10));
   const linhas = [
     '# Central de Infraestrutura — Relatório', '',
@@ -298,6 +403,20 @@ function gerarRelatorio(itens, manutencoes, agora) {
     `- Canceladas: ${man.canceladas}`, '',
     '### Manutenções pendentes', '',
   ];
+  const alertas = alertasGarantia(itens, String(agora).slice(0, 10));
+  linhas.push('', '## Garantias', '',
+    `- Vigentes: ${ind.garantias.vigentes}`,
+    `- Vencendo em até 90 dias: ${ind.garantias.vencendo}`,
+    `- Vencidas: ${ind.garantias.vencidas}`,
+    `- Sem garantia registrada: ${ind.garantias.semGarantia}`, '',
+    '### Alertas de garantia', '');
+  if (alertas.length) {
+    linhas.push('| Equipamento | Unidade | Garantia até | Situação |', '| --- | --- | --- | --- |');
+    for (const { item, garantia } of alertas) linhas.push(`| ${item.nome} | ${item.unidade} | ${item.garantiaAte} | ${garantia.rotulo} |`);
+  } else linhas.push('Nenhum alerta de garantia.');
+  const etapas = contarPor(itens.map((i) => ({ etapa: cicloDeVida(i, manutencoes).etapaAtual })), 'etapa');
+  linhas.push('', '## Ciclo de vida', '',
+    ...(etapas.length ? etapas.map((d) => `- ${d.nome}: ${d.total}`) : ['- Sem equipamentos cadastrados.']));
   const pendentes = filtrarManutencoes(manutencoes).filter(manutencaoPendente);
   if (pendentes.length) {
     linhas.push('| Prioridade | Solicitação | Equipamento | Unidade | Patrimônio | Responsável | Situação | Prazo |', '| --- | --- | --- | --- | --- | --- | --- | --- |');
@@ -333,6 +452,8 @@ function normalizarImportacao(dados, agora) {
       local: d.local || '', hostname: d.hostname || '', ip: d.ip || '', so: d.so || '',
       responsavel: d.responsavel || '', patrimonio: d.patrimonio || '',
       status: STATUS.includes(d.status) ? d.status : 'Ativo', obs: d.obs || '',
+      aquisicao: d.aquisicao || '', garantiaAte: d.garantiaAte || '',
+      substituidoPorId: d.substituidoPorId || '', substituidoPorNome: d.substituidoPorNome || '',
       historico: Array.isArray(d.historico) && d.historico.length ? d.historico
         : [{ quando: agora, acao: 'importacao', texto: 'Importado de cópia JSON.', mudancas: [] }],
     };
@@ -340,6 +461,9 @@ function normalizarImportacao(dados, agora) {
   for (const item of itens) {
     const erros = validarEquipamento(item, itens, item.id);
     if (erros.length) throw new Error(`“${item.nome}”: ${erros.join(' ')}`);
+    if (item.substituidoPorId && !itens.some((i) => i.id === item.substituidoPorId)) {
+      throw new Error(`“${item.nome}”: o equipamento substituto não está na cópia.`);
+    }
   }
   const auditoria = !Array.isArray(dados) && Array.isArray(dados.auditoria) ? dados.auditoria : [];
   const listaManutencoes = !Array.isArray(dados) && Array.isArray(dados.manutencoes) ? dados.manutencoes : [];
@@ -369,7 +493,7 @@ function normalizarImportacao(dados, agora) {
 }
 
 function exportarJSON(itens, auditoria, agora, manutencoes = []) {
-  return JSON.stringify({ versao: 3, exportadoEm: agora, itens, auditoria, manutencoes }, null, 2);
+  return JSON.stringify({ versao: 4, exportadoEm: agora, itens, auditoria, manutencoes }, null, 2);
 }
 
 function desserializarEstado(bruto) {
@@ -393,7 +517,7 @@ function salvarEstado(storage, estado) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { STATUS, CATEGORIAS, STATUS_MANUTENCAO, PRIORIDADES, CHAVE, CAMPOS, manutencaoPendente, validarManutencao, criarManutencao, atualizarManutencao, resumoManutencoes, filtrarManutencoes, gerarCSVManutencoes, gerarRelatorio, exemplosManutencoes, validarIP, validarHostname, filtrar, contarPor, resumo, indicadores, diferencas, criarEquipamento, editarEquipamento, excluirEquipamento, normalizarImportacao, exportarJSON, desserializarEstado, carregarEstado, salvarEstado, ipDuplicado, hostnameDuplicado, validarEquipamento, gerarCSV, exemplos };
+  module.exports = { STATUS, FORA_DE_OPERACAO, CATEGORIAS, dataValida, diasEntre, situacaoGarantia, alertasGarantia, resumoGarantias, relacionados, cicloDeVida, STATUS_MANUTENCAO, PRIORIDADES, CHAVE, CAMPOS, manutencaoPendente, validarManutencao, criarManutencao, atualizarManutencao, resumoManutencoes, filtrarManutencoes, gerarCSVManutencoes, gerarRelatorio, exemplosManutencoes, validarIP, validarHostname, filtrar, contarPor, resumo, indicadores, diferencas, criarEquipamento, editarEquipamento, excluirEquipamento, normalizarImportacao, exportarJSON, desserializarEstado, carregarEstado, salvarEstado, ipDuplicado, hostnameDuplicado, validarEquipamento, gerarCSV, exemplos };
 }
 
 /* ---------------- Interface ---------------- */
@@ -418,7 +542,10 @@ if (typeof document !== 'undefined') {
     return d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   }
   function classeStatus(status) {
-    return { 'Ativo': 'ativo', 'Em manutenção': 'manutencao', 'Em atenção': 'atencao', 'Inativo': 'inativo' }[status] || 'ativo';
+    return { 'Ativo': 'ativo', 'Em manutenção': 'manutencao', 'Em atenção': 'atencao', 'Inativo': 'inativo', 'Desativado': 'inativo', 'Substituído': 'inativo' }[status] || 'ativo';
+  }
+  function classeGarantia(estado) {
+    return { 'vigente': 'ativo', 'vencendo': 'atencao', 'vencida': 'inativo', 'sem-garantia': 'manutencao' }[estado] || 'manutencao';
   }
   function classeManutencao(status) {
     return { 'Aberta': 'atencao', 'Em atendimento': 'manutencao', 'Aguardando peça/terceiro': 'manutencao', 'Concluída': 'ativo', 'Cancelada': 'inativo' }[status] || 'atencao';
@@ -471,6 +598,14 @@ if (typeof document !== 'undefined') {
       : `${rm.abertas} aberta(s) · ${rm.concluidas} concluída(s)`;
 
     const ind = indicadores(itens);
+    $('kpi-garantias').textContent = ind.garantias.alertas;
+    $('kpi-garantias-detalhe').textContent = ind.garantias.alertas === 0
+      ? (r.total ? `${ind.garantias.vigentes} vigente(s) · ${ind.garantias.semGarantia} sem registro` : 'nenhum alerta')
+      : `${ind.garantias.vencidas} vencida(s) · ${ind.garantias.vencendo} vencendo`;
+    const alertas = alertasGarantia(itens);
+    $('lista-garantias').innerHTML = alertas.length
+      ? alertas.map(({ item, garantia }) => `<li><time>${esc(formatarPrazo(item.garantiaAte))}</time><span><button class="nome-btn" type="button" data-detalhe="${esc(item.id)}">${esc(item.nome)}</button> <span class="detalhe-inline">${esc(item.unidade)}${item.local ? ' · ' + esc(item.local) : ''}</span> — <span class="pill ${classeGarantia(garantia.estado)}">${esc(garantia.rotulo)}</span></span></li>`).join('')
+      : '<li>Nenhum alerta de garantia. Equipamentos em operação estão com garantia vigente ou sem vencimento próximo.</li>';
     desenharBarras($('grafico-unidades'), ind.porUnidade.map((u) => ({ nome: u.nome, total: u.total, pct: u.participacao })));
     desenharBarras($('grafico-tipos'), ind.porTipo.slice(0, 6), () => 'info');
     desenharBarras($('grafico-status'), ind.porStatus,
@@ -478,16 +613,18 @@ if (typeof document !== 'undefined') {
     $('tbody-unidades').innerHTML = ind.porUnidade.length
       ? ind.porUnidade.map((u) => `<tr>
           <td><span class="nome">${esc(u.nome)}</span></td>
+          <td data-rotulo="Setores">${u.setores.length ? esc(u.setores.join(', ')) : '—'}</td>
           <td data-rotulo="Total">${u.total} <span class="detalhe-inline">(${u.participacao}% do parque)</span></td>
           <td data-rotulo="Ativos">${u.ativos}</td>
           <td data-rotulo="Em atenção">${u.atencao}</td>
           <td data-rotulo="Inativos">${u.inativos}</td>
           <td data-rotulo="Disponibilidade"><span class="disp"><span class="bar-track mini"><span class="bar-fill ok" style="width:${u.pctAtivos}%"></span></span>${u.pctAtivos}% ativos</span></td>
         </tr>`).join('')
-      : '<tr><td colspan="6" class="vazio">Sem dados ainda. Cadastre o primeiro equipamento para ver os indicadores por unidade.</td></tr>';
+      : '<tr><td colspan="7" class="vazio">Sem dados ainda. Cadastre o primeiro equipamento para ver os indicadores por unidade.</td></tr>';
 
     preencherFiltro($('filtro-unidade'), [...new Set(itens.map((i) => i.unidade))].sort(), 'Todas as unidades');
     preencherFiltro($('filtro-tipo'), [...new Set(itens.map((i) => i.tipo))].sort(), 'Todos os tipos');
+    preencherFiltro($('filtro-setor'), [...new Set(itens.map((i) => i.local).filter(Boolean))].sort(), 'Todos os setores');
     $('unidades-lista').innerHTML = [...new Set(itens.map((i) => i.unidade))].sort().map((u) => `<option value="${esc(u)}">`).join('');
 
     const visiveis = filtrar(itens, {
@@ -495,6 +632,7 @@ if (typeof document !== 'undefined') {
       unidade: $('filtro-unidade').value,
       tipo: $('filtro-tipo').value,
       status: $('filtro-status').value,
+      setor: $('filtro-setor').value,
     }).sort((a, b) => a.unidade.localeCompare(b.unidade) || a.nome.localeCompare(b.nome));
 
     const zerado = itens.length === 0;
@@ -515,6 +653,7 @@ if (typeof document !== 'undefined') {
         <td data-rotulo="Hostname / IP">${i.hostname ? `<code>${esc(i.hostname)}</code>` : '—'}${i.ip ? `<span class="detalhe"><code>${esc(i.ip)}</code></span>` : ''}</td>
         <td data-rotulo="Sistema">${esc(i.so || '—')}</td>
         <td data-rotulo="Responsável">${esc(i.responsavel || '—')}</td>
+        <td data-rotulo="Garantia">${i.garantiaAte ? `<span class="pill ${classeGarantia(situacaoGarantia(i).estado)}">${esc(formatarPrazo(i.garantiaAte))}</span>` : '—'}</td>
         <td data-rotulo="Situação"><span class="pill ${classeStatus(i.status)}">${esc(i.status)}</span></td>
         <td><span class="acoes"><button class="row-btn" type="button" data-detalhe="${esc(i.id)}">Detalhes</button><button class="row-btn" type="button" data-editar="${esc(i.id)}">Editar</button></span></td>
       </tr>`).join('');
@@ -571,13 +710,34 @@ if (typeof document !== 'undefined') {
     detalheAtual = item;
     $('detalhe-titulo').textContent = item.nome;
     $('detalhe-sub').innerHTML = `${esc(item.tipo)} · ${esc(item.unidade)} · <span class="pill ${classeStatus(item.status)}">${esc(item.status)}</span>`;
+    const garantia = situacaoGarantia(item);
     const linhas = [
       ['Unidade', item.unidade], ['Local / setor', item.local], ['Hostname', item.hostname],
       ['IP', item.ip], ['Sistema operacional', item.so], ['Responsável', item.responsavel],
-      ['Patrimônio / série', item.patrimonio], ['Situação', item.status], ['Observações', item.obs],
+      ['Patrimônio / série', item.patrimonio], ['Situação', item.status],
+      ['Data de aquisição', item.aquisicao ? formatarPrazo(item.aquisicao) : ''],
+      ['Garantia até', item.garantiaAte ? formatarPrazo(item.garantiaAte) : ''],
+      ['Situação da garantia', garantia.rotulo],
+      ['Substituído por', item.substituidoPorNome || ''],
+      ['Observações', item.obs],
     ];
     $('detalhe-campos').innerHTML = linhas.map(([rotulo, valor]) =>
       `<div><dt>${esc(rotulo)}</dt><dd>${valor ? esc(valor) : '<span class="muted">Não informado</span>'}</dd></div>`).join('');
+    const ciclo = cicloDeVida(item, manutencoes);
+    $('detalhe-etapa').textContent = 'Etapa atual: ' + ciclo.etapaAtual;
+    $('detalhe-ciclo').innerHTML = ciclo.eventos.length
+      ? ciclo.eventos.map((ev) => `<li><span class="ciclo-etapa">${esc(ev.etapa)}</span><span class="ciclo-texto">${esc(ev.texto)}</span><time>${esc(formatarData(ev.quando))}</time></li>`).join('')
+      : '<li>Sem eventos registrados ainda.</li>';
+    const rel = relacionados(item, itens);
+    const grupoRel = (titulo, lista) => lista.length
+      ? `<p class="rel-titulo">${esc(titulo)}</p><div class="rel-lista">${lista.map((i) => `<button class="row-btn" type="button" data-relacionado="${esc(i.id)}">${esc(i.nome)} <span class="detalhe-inline">${esc(i.tipo)} · ${esc(i.status)}</span></button>`).join('')}</div>`
+      : '';
+    $('detalhe-relacionados').innerHTML =
+      grupoRel('Substituto deste equipamento', rel.substituto ? [rel.substituto] : []) +
+      grupoRel('Este equipamento substitui', rel.substitui) +
+      grupoRel('Mesmo setor (' + (item.local || '—') + ')', rel.mesmoSetor) +
+      grupoRel('Mesma unidade (' + item.unidade + ')', rel.mesmaUnidade) ||
+      '<p class="muted">Nenhum equipamento relacionado na mesma unidade ou setor.</p>';
     const doEquipamento = filtrarManutencoes(manutencoes.filter((m) => m.equipamentoId === item.id));
     $('detalhe-manutencoes-lista').innerHTML = doEquipamento.length
       ? doEquipamento.map((m) => `<li><time>${esc(formatarData(m.abertaEm))}</time><span><span class="quem">${esc(m.titulo)}</span> — <span class="pill ${classeManutencao(m.status)}">${esc(m.status)}</span> · ${esc(m.prioridade)} · responsável: ${esc(m.responsavel)}${m.prazo ? ' · prazo ' + esc(formatarPrazo(m.prazo)) : ''}</span></li>`).join('')
@@ -604,6 +764,12 @@ if (typeof document !== 'undefined') {
     $('f-responsavel').value = item?.responsavel || '';
     $('f-patrimonio').value = item?.patrimonio || '';
     $('f-status').value = item?.status || 'Ativo';
+    $('f-aquisicao').value = item?.aquisicao || '';
+    $('f-garantia').value = item?.garantiaAte || '';
+    const candidatos = itens.filter((i) => !item || i.id !== item.id)
+      .sort((a, b) => a.unidade.localeCompare(b.unidade) || a.nome.localeCompare(b.nome));
+    $('f-substituto').innerHTML = '<option value="">— nenhum —</option>' + candidatos.map((i) =>
+      `<option value="${esc(i.id)}"${item && i.id === item.substituidoPorId ? ' selected' : ''}>${esc(i.nome)} — ${esc(i.unidade)}</option>`).join('');
     $('f-obs').value = item?.obs || '';
     $('btn-excluir').classList.toggle('oculto', !item);
     const hist = $('detalhe-historico');
@@ -636,9 +802,21 @@ if (typeof document !== 'undefined') {
     if (!item) return;
     if (editar) abrirModal(item); else abrirDetalhe(item);
   });
+  $('lista-garantias').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-detalhe]');
+    if (!btn) return;
+    const item = itens.find((i) => i.id === btn.dataset.detalhe);
+    if (item) abrirDetalhe(item);
+  });
   $('btn-fechar-detalhe').addEventListener('click', fecharDetalhe);
   $('btn-detalhe-fechar').addEventListener('click', fecharDetalhe);
   $('overlay-detalhe').addEventListener('click', (e) => { if (e.target === $('overlay-detalhe')) fecharDetalhe(); });
+  $('detalhe-relacionados').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-relacionado]');
+    if (!btn) return;
+    const item = itens.find((i) => i.id === btn.dataset.relacionado);
+    if (item) abrirDetalhe(item);
+  });
   $('btn-detalhe-editar').addEventListener('click', () => { const item = detalheAtual; fecharDetalhe(); if (item) abrirModal(item); });
   $('btn-detalhe-excluir').addEventListener('click', () => { if (detalheAtual) excluir(detalheAtual.id); });
 
@@ -747,6 +925,10 @@ if (typeof document !== 'undefined') {
       hostname: $('f-hostname').value.trim(), ip: $('f-ip').value.trim(),
       so: $('f-so').value.trim(), responsavel: $('f-responsavel').value.trim(),
       patrimonio: $('f-patrimonio').value.trim(), status: $('f-status').value,
+      aquisicao: $('f-aquisicao').value, garantiaAte: $('f-garantia').value,
+      substituidoPorId: $('f-substituto').value,
+      substituidoPorNome: $('f-substituto').value
+        ? (itens.find((i) => i.id === $('f-substituto').value)?.nome || '') : '',
       obs: $('f-obs').value.trim(),
     };
     const erros = validarEquipamento(dados, itens, id);
@@ -780,6 +962,7 @@ if (typeof document !== 'undefined') {
     const resultado = excluirEquipamento(itens, id, new Date().toISOString());
     itens = resultado.itens;
     manutencoes = manutencoes.map((m) => m.equipamentoId === id ? { ...m, equipamentoId: null } : m);
+    itens = itens.map((i) => i.substituidoPorId === id ? { ...i, substituidoPorId: '' } : i);
     if (resultado.registro) auditoria.push(resultado.registro);
     salvar();
     fecharModal();
@@ -789,7 +972,7 @@ if (typeof document !== 'undefined') {
   }
   $('btn-excluir').addEventListener('click', () => excluir($('f-id').value));
 
-  for (const id of ['busca', 'filtro-unidade', 'filtro-tipo', 'filtro-status', 'busca-manutencao', 'filtro-manutencao-status', 'filtro-manutencao-prioridade', 'filtro-manutencao-unidade']) {
+  for (const id of ['busca', 'filtro-unidade', 'filtro-tipo', 'filtro-setor', 'filtro-status', 'busca-manutencao', 'filtro-manutencao-status', 'filtro-manutencao-prioridade', 'filtro-manutencao-unidade']) {
     $(id).addEventListener('input', render);
     $(id).addEventListener('change', render);
   }

@@ -202,3 +202,66 @@ salvarEstado(storage, { itens, auditoria, manutencoes: solicitacoes });
 ok(carregarEstado(storage).manutencoes.length === 3, 'manutenções persistem no navegador');
 
 console.log(`Gestão de manutenção e relatórios: ${total} verificações aprovadas no total.`);
+
+// --- Ficha completa, garantias, ciclo de vida e relacionamentos ---
+const { dataValida, situacaoGarantia, alertasGarantia, resumoGarantias, relacionados, cicloDeVida } = require('../script.js');
+const hoje = '2026-12-29';
+
+ok(dataValida('2026-02-28') && !dataValida('2026-02-30') && !dataValida('29/12/2026') && dataValida(''), 'datas de aquisição e garantia validadas');
+ok(situacaoGarantia({ garantiaAte: '2028-06-01' }, hoje).estado === 'vigente', 'garantia vigente');
+ok(situacaoGarantia({ garantiaAte: '2027-02-12' }, hoje).estado === 'vencendo', 'garantia vencendo em até 90 dias alerta');
+ok(situacaoGarantia({ garantiaAte: hoje }, hoje).rotulo === 'Garantia vence hoje', 'garantia vencendo hoje');
+const vencida = situacaoGarantia({ garantiaAte: '2026-12-09' }, hoje);
+ok(vencida.estado === 'vencida' && vencida.diasRestantes === -20, 'garantia vencida conta os dias');
+ok(situacaoGarantia({}, hoje).estado === 'sem-garantia', 'sem garantia registrada não inventa vencimento');
+ok(validarEquipamento({ ...valido, aquisicao: '2026-06-01', garantiaAte: '2026-01-01' }, itens, null).some((e) => e.includes('antes da aquisição')), 'garantia antes da aquisição barrada');
+ok(validarEquipamento({ ...valido, garantiaAte: '2026-13-01' }, itens, null).some((e) => e.includes('garantia inválida')), 'vencimento inválido barrado');
+
+const alertasExemplos = alertasGarantia(itens, hoje);
+ok(alertasExemplos.length === 2 && alertasExemplos[0].garantia.estado === 'vencida', 'alertas dos exemplos: vencida primeiro, depois vencendo');
+ok(!alertasExemplos.some((a) => a.item.status === 'Inativo'), 'equipamento fora de operação não gera alerta de garantia');
+const rg = resumoGarantias(itens, hoje);
+ok(rg.vigentes + rg.vencendo + rg.vencidas + rg.semGarantia === itens.length && rg.alertas === 2, 'resumo de garantias fecha o parque');
+ok(indicadores(itens, hoje).garantias.alertas === 2, 'dashboard recebe alertas de garantia');
+ok(indicadores(itens, hoje).porUnidade.find((u) => u.nome === 'Matriz').setores.includes('Sala de servidores'), 'indicadores por unidade listam setores');
+ok(filtrar(itens, { setor: 'Sala de servidores' }).length === 3, 'filtro por setor');
+ok(gerarCSV(itens, hoje).includes('Situação da garantia') && gerarCSV(itens, hoje).includes('Garantia vencida'), 'CSV traz aquisição, garantia e situação');
+const relatorioGarantia = gerarRelatorio(itens, solicitacoes, '2026-12-29T22:00:00.000Z');
+ok(relatorioGarantia.includes('## Garantias') && relatorioGarantia.includes('Alertas de garantia') && relatorioGarantia.includes('## Ciclo de vida'), 'relatório cobre garantias e ciclo de vida');
+
+// Ciclo de vida completo: cadastro → operação → manutenção → retorno → substituição
+let antigo = criarEquipamento({ nome: 'Servidor antigo', tipo: 'Servidor', unidade: 'Matriz', local: 'Sala de servidores', hostname: 'srv-antigo', ip: '192.168.10.99', so: 'Linux', responsavel: 'Infra', patrimonio: 'PAT-0099', status: 'Ativo', aquisicao: '2023-01-10', garantiaAte: '2026-01-10', substituidoPorId: '', substituidoPorNome: '', obs: '' }, t0, 'eq-antigo');
+let novoServidor = criarEquipamento({ nome: 'Servidor novo', tipo: 'Servidor', unidade: 'Matriz', local: 'Sala de servidores', hostname: 'srv-novo-01', ip: '192.168.10.100', so: 'Linux', responsavel: 'Infra', patrimonio: 'PAT-0100', status: 'Ativo', aquisicao: '2026-12-01', garantiaAte: '2029-12-01', substituidoPorId: '', substituidoPorNome: '', obs: '' }, t0, 'eq-novo');
+const manutAntigo = criarManutencao({ equipamentoId: 'eq-antigo', titulo: 'Trocar disco', descricao: '', responsavel: 'Suporte', prioridade: 'Alta', status: 'Aberta', prazo: '' }, antigo, t1, 'man-antigo');
+const manutAntigoFim = atualizarManutencao(manutAntigo, { ...manutAntigo, status: 'Concluída' }, t2).manutencao;
+antigo = editarEquipamento(antigo, { ...antigo, status: 'Substituído', substituidoPorId: 'eq-novo', substituidoPorNome: 'Servidor novo' }, t2).item;
+const ciclo = cicloDeVida(antigo, [manutAntigoFim]);
+ok(ciclo.etapaAtual === 'Substituição', 'etapa atual do ciclo é substituição');
+ok(['Cadastro', 'Aquisição', 'Manutenção', 'Retorno à operação', 'Substituição'].every((e) => ciclo.eventos.some((ev) => ev.etapa === e)), 'ciclo registra cadastro, aquisição, manutenção, retorno e substituição');
+ok(ciclo.eventos[0].etapa === 'Aquisição', 'ciclo ordena eventos pela data');
+ok(validarEquipamento({ ...antigo }, [antigo, novoServidor], 'eq-antigo').length === 0, 'substituído com substituto válido passa');
+ok(validarEquipamento({ ...valido, status: 'Substituído' }, itens, null).some((e) => e.includes('substituiu')), 'substituído sem substituto barrado');
+ok(validarEquipamento({ ...valido, substituidoPorId: 'eq-x' }, itens, 'eq-x').some((e) => e.includes('ele mesmo')), 'auto-substituição barrada');
+ok(validarEquipamento({ ...valido, hostname: antigo.hostname, ip: antigo.ip, patrimonio: antigo.patrimonio }, [antigo], null).length === 0, 'hostname, IP e patrimônio de substituído podem ser reutilizados');
+ok(resumo([antigo, novoServidor]).inativos === 1 && resumo([antigo]).substituidos === 1, 'resumo conta substituído fora de operação');
+
+// Relacionamentos por unidade, setor e substituição
+const parqueRel = [antigo, novoServidor, ...itens];
+const relAntigo = relacionados(antigo, parqueRel);
+ok(relAntigo.substituto.id === 'eq-novo', 'ficha aponta o substituto');
+ok(relAntigo.mesmoSetor.some((i) => i.id === 'ex-1') && relAntigo.mesmaUnidade.some((i) => i.id === 'ex-3'), 'relacionados por setor e por unidade');
+ok(relacionados(novoServidor, parqueRel).substitui.some((i) => i.id === 'eq-antigo'), 'substituto sabe quem ele substitui');
+ok(!relAntigo.mesmoSetor.some((i) => i.id === 'eq-antigo'), 'relacionados não incluem o próprio equipamento');
+
+// Ida e volta com os novos campos
+const copiaNova = exportarJSON([antigo, novoServidor], [], t2, [manutAntigoFim]);
+const voltaNova = normalizarImportacao(JSON.parse(copiaNova), t2);
+ok(voltaNova.itens[0].garantiaAte === '2026-01-10' && voltaNova.itens[0].substituidoPorId === 'eq-novo', 'cópia JSON restaura garantia e substituição');
+let erroSubstituto = '';
+try { normalizarImportacao([{ ...antigo, substituidoPorId: 'sumiu' }], t2); } catch (e) { erroSubstituto = e.message; }
+ok(erroSubstituto.includes('substituto não está na cópia'), 'importação recusa substituto órfão');
+salvarEstado(storage, { itens: [antigo, novoServidor], auditoria: [], manutencoes: [manutAntigoFim] });
+ok(carregarEstado(storage).itens[0].aquisicao === '2023-01-10', 'aquisição e garantia persistem no navegador');
+ok(alertasGarantia([], hoje).length === 0 && cicloDeVida(criarEquipamento({ nome: 'X', unidade: 'Matriz', status: 'Ativo' }, t0, 'eq-x')).etapaAtual === 'Em operação', 'central zerada sem alertas e ciclo inicial em operação');
+
+console.log(`Ficha completa, garantias, ciclo de vida e relacionamentos: ${total} verificações aprovadas no total.`);

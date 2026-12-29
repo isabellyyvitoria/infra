@@ -21,12 +21,15 @@ A Central de Infraestrutura reúne o cadastro em um painel limpo, com poucas se�
 - **indicadores** de total de equipamentos, ativos, em atenção, inativos e manutenções pendentes;
 - **gráficos** por unidade, por tipo e por situação, com contagens e percentuais;
 - **indicadores por unidade**: total, ativos, em atenção, inativos, participação no parque e disponibilidade declarada de cada matriz ou filial;
-- **detalhes do equipamento**: visualização individual com todas as informações cadastradas, situação e histórico próprio, com atalho para editar ou excluir;
+- **ficha completa do equipamento**: uma única tela com todos os dados cadastrados, manutenções, histórico, ciclo de vida e equipamentos relacionados, com atalho para editar, excluir ou abrir manutenção;
 - **busca** por nome, hostname, IP, responsável ou patrimônio, com **filtros** por unidade, tipo e situação;
 - **cadastro completo** de cada equipamento: tipo, unidade (matriz ou filial), local/setor, hostname, IP, sistema operacional, responsável, patrimônio/série, situação e observações;
 - **validação** de IP e hostname, com bloqueio de IP, hostname ou patrimônio já em uso por outro equipamento ativo;
 - **gestão de manutenção**: solicitações vinculadas ao equipamento (com categoria, unidade e patrimônio), responsável, prioridade, prazo, situação — aberta, em atendimento, aguardando peça/terceiro, concluída ou cancelada —, conclusão rápida, busca e filtros; abrir uma solicitação coloca o equipamento em manutenção e concluir a última pendência devolve o equipamento para ativo;
-- **relatórios exportáveis**: relatório em Markdown com inventário, equipamentos por unidade e categoria, situação e manutenções pendentes, além de planilhas CSV separadas de inventário e de manutenções;
+- **controle de garantias**: data de aquisição e vencimento da garantia por equipamento, com situação calculada (vigente, vencendo em até 90 dias, vencida ou sem registro), indicador no painel e seção de alertas clicável para a ficha;
+- **ciclo de vida**: trajetória de cada equipamento — aquisição, cadastro, operação, manutenção, retorno à operação, desativação e substituição — montada a partir do histórico e das manutenções, com a etapa atual na ficha e situações próprias para desativado e substituído (com o equipamento substituto vinculado);
+- **relacionamentos**: equipamentos do mesmo setor e da mesma unidade na ficha, filtro por setor e setores listados nos indicadores de cada unidade;
+- **relatórios exportáveis**: relatório em Markdown com inventário, equipamentos por unidade e categoria, situação, manutenções pendentes, garantias com alertas e ciclo de vida, além de planilhas CSV separadas de inventário (com aquisição e garantia) e de manutenções;
 - **histórico de alterações** detalhado: o que mudou, de qual valor para qual valor e quando, por equipamento e na lista geral — incluindo exclusões e importações;
 - **exportação** em planilha CSV e cópia JSON, com importação da cópia para restaurar o cadastro.
 
@@ -36,7 +39,7 @@ O painel abre **zerado**, sem nenhum equipamento cadastrado, com o botão **Adic
 
 1. Clique em **Adicionar equipamento** (no topo ou no estado vazio) e cadastre o primeiro equipamento.
 2. Confira os indicadores e gráficos da visão geral.
-3. Use a busca e os filtros para encontrar um equipamento; clique no nome ou em **Detalhes** para ver tudo dele — inclusive as manutenções dele —, e em **Editar** para atualizar, mudar a situação ou excluir.
+3. Use a busca e os filtros (unidade, tipo, setor e situação) para encontrar um equipamento; clique no nome ou em **Detalhes** para abrir a ficha completa — dados, garantia, ciclo de vida, relacionados, manutenções e histórico —, e em **Editar** para atualizar, mudar a situação ou excluir. Alertas de garantia no painel também abrem a ficha.
 4. Em **Gestão de manutenção**, clique em **Nova solicitação**, escolha o equipamento, descreva o serviço, atribua um responsável, prioridade e prazo; acompanhe as pendências e conclua quando terminar.
 5. Em **Exportar**, baixe o relatório, as planilhas CSV ou a cópia JSON completa (equipamentos, manutenções e auditoria).
 
@@ -71,7 +74,7 @@ Sem frameworks e sem etapa de build: `index.html`, `style.css` e `script.js` sep
 
 ## Testes
 
-Os testes automatizados foram executados com sucesso: **80 verificações aprovadas**, cobrindo o cadastro zerado de abertura, integridade dos exemplos opcionais, validação de IP e hostname, indicadores por unidade, tipo e situação, busca e filtros combinados, bloqueio de IP e hostname duplicados, reutilização de hostname de equipamento inativo, geração do CSV com escape de separador e aspas e o fluxo completo de uso: cadastrar, editar com histórico de antes e depois, excluir com registro na auditoria, persistir e recarregar o cadastro, exportar a cópia JSON e importá-la de volta — incluindo recusas de arquivo inválido, equipamento incompleto e IP duplicado na importação — e a gestão de manutenção completa: abrir solicitação vinculada com patrimônio, atribuir responsável, registrar andamento e conclusão na auditoria, contar pendentes e vencidas, filtrar por unidade/prioridade/patrimônio, gerar CSV e relatório de pendências e restaurar as solicitações pela cópia JSON.
+Os testes automatizados foram executados com sucesso: **112 verificações aprovadas**, cobrindo o cadastro zerado de abertura, integridade dos exemplos opcionais, validação de IP e hostname, indicadores por unidade, tipo e situação, busca e filtros combinados, bloqueio de IP e hostname duplicados, reutilização de hostname de equipamento inativo, geração do CSV com escape de separador e aspas e o fluxo completo de uso: cadastrar, editar com histórico de antes e depois, excluir com registro na auditoria, persistir e recarregar o cadastro, exportar a cópia JSON e importá-la de volta — incluindo recusas de arquivo inválido, equipamento incompleto e IP duplicado na importação — e a gestão de manutenção completa: abrir solicitação vinculada com patrimônio, atribuir responsável, registrar andamento e conclusão na auditoria, contar pendentes e vencidas, filtrar por unidade/prioridade/patrimônio, gerar CSV e relatório de pendências e restaurar as solicitações pela cópia JSON — e a ficha completa com garantias (vigente, vencendo, vencida, sem registro, alertas ordenados e validação de datas), ciclo de vida completo até a substituição com reuso de IP/hostname/patrimônio, relacionamentos por setor, unidade e substituto, e ida e volta dos novos campos na cópia JSON e na persistência.
 
 ```bash
 node tests/logs.test.mjs
