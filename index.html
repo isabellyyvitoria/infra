@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="description" content="Central de Infraestrutura: organize servidores e equipamentos da matriz e das filiais em um painel limpo.">
 <title>Central de Infraestrutura</title>
-<link rel="stylesheet" href="style.css?v=17">
+<link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
 <div class="shell">
@@ -17,6 +17,7 @@
     <nav aria-label="Seções">
       <a href="#visao-geral" class="ativo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Visão geral</a>
       <a href="#equipamentos"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/></svg>Equipamentos</a>
+      <a href="#manutencao"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.8 2.8-2.1-.7-.7-2.1z"/></svg>Manutenção</a>
       <a href="#historico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>Histórico</a>
     </nav>
     <div class="side-note">
@@ -43,6 +44,7 @@
       <article class="card ok"><span>Ativos</span><strong id="kpi-ativos">0</strong><small>em operação</small></article>
       <article class="card warn"><span>Em atenção</span><strong id="kpi-atencao">0</strong><small>manutenção ou alerta</small></article>
       <article class="card bad"><span>Inativos</span><strong id="kpi-inativos">0</strong><small>fora de operação</small></article>
+      <article class="card manut"><span>Manutenções pendentes</span><strong id="kpi-manutencoes">0</strong><small id="kpi-manutencoes-detalhe">nenhuma solicitação</small></article>
     </section>
 
     <section class="charts" aria-label="Gráficos">
@@ -87,6 +89,29 @@
           <tbody id="tbody"></tbody>
         </table>
         <p id="vazio" class="vazio oculto">Nenhum equipamento encontrado com esses filtros.</p>
+      </div>
+    </section>
+
+    <section class="panel" id="manutencao">
+      <div class="panel-head panel-head-actions"><div><h2>Gestão de manutenção</h2><p id="manutencao-contagem" class="muted">Solicitações vinculadas aos equipamentos, com responsável, prioridade, prazo e conclusão.</p></div>
+      <button class="btn primary" id="btn-nova-manutencao" type="button">+ Nova solicitação</button></div>
+      <div class="toolbar" id="toolbar-manutencao">
+        <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="busca-manutencao" type="search" placeholder="Buscar solicitação, equipamento, patrimônio ou responsável" aria-label="Buscar manutenções"></label>
+        <select id="filtro-manutencao-status" aria-label="Filtrar manutenção por situação"><option value="">Todas as situações</option><option>Aberta</option><option>Em atendimento</option><option>Aguardando peça/terceiro</option><option>Concluída</option><option>Cancelada</option></select>
+        <select id="filtro-manutencao-prioridade" aria-label="Filtrar manutenção por prioridade"><option value="">Todas as prioridades</option><option>Crítica</option><option>Alta</option><option>Média</option><option>Baixa</option></select>
+        <select id="filtro-manutencao-unidade" aria-label="Filtrar manutenção por unidade"><option value="">Todas as unidades</option></select>
+      </div>
+      <div class="estado-vazio compacto oculto" id="manutencao-vazia">
+        <strong>Nenhuma manutenção solicitada</strong>
+        <p>Cadastre um equipamento e abra a primeira solicitação para acompanhar responsável, pendência e conclusão.</p>
+      </div>
+      <div class="table-wrap" id="table-wrap-manutencao">
+        <table class="tabela-manutencao">
+          <thead><tr><th>Solicitação</th><th>Equipamento</th><th>Responsável</th><th>Prioridade</th><th>Situação</th><th>Prazo</th><th><span class="sr">Ações</span></th></tr></thead>
+          <tbody id="tbody-manutencao"></tbody>
+        </table>
+        <p id="manutencao-sem-resultado" class="vazio oculto">Nenhuma manutenção encontrada com esses filtros.</p>
       </div>
     </section>
 
@@ -153,7 +178,9 @@
     <div class="modal-head"><h2 id="exportar-titulo">Exportar e importar</h2>
       <button class="icon-btn" id="btn-fechar-exportar" type="button" aria-label="Fechar">×</button></div>
     <div class="export-list">
-      <button class="btn ghost" id="exp-csv" type="button">Baixar planilha CSV</button>
+      <button class="btn ghost" id="exp-relatorio" type="button">Baixar relatório (Markdown)</button>
+      <button class="btn ghost" id="exp-csv" type="button">Baixar inventário CSV</button>
+      <button class="btn ghost" id="exp-csv-manutencao" type="button">Baixar manutenções CSV</button>
       <button class="btn ghost" id="exp-json" type="button">Baixar cópia JSON</button>
       <label class="btn ghost file-btn">Importar cópia JSON
         <input id="imp-json" type="file" accept=".json,application/json" hidden>
@@ -173,6 +200,10 @@
     </div>
     <dl class="detalhe-campos" id="detalhe-campos"></dl>
     <div class="detalhe-historico">
+      <h3>Manutenções deste equipamento</h3>
+      <ul id="detalhe-manutencoes-lista" class="history"></ul>
+    </div>
+    <div class="detalhe-historico">
       <h3>Histórico deste equipamento</h3>
       <ul id="detalhe-historico-lista" class="history"></ul>
     </div>
@@ -180,12 +211,37 @@
       <button class="btn danger" id="btn-detalhe-excluir" type="button">Excluir</button>
       <span class="spacer"></span>
       <button class="btn ghost" id="btn-detalhe-fechar" type="button">Fechar</button>
+      <button class="btn ghost" id="btn-detalhe-manutencao" type="button">Nova manutenção</button>
       <button class="btn primary" id="btn-detalhe-editar" type="button">Editar equipamento</button>
     </div>
   </div>
 </div>
 
+<div class="overlay oculto" id="overlay-manutencao">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="manutencao-titulo">
+    <div class="modal-head"><h2 id="manutencao-titulo">Nova solicitação de manutenção</h2>
+      <button class="icon-btn" id="btn-fechar-manutencao" type="button" aria-label="Fechar">×</button></div>
+    <form id="form-manutencao">
+      <input type="hidden" id="m-id">
+      <label>Equipamento *<select id="m-equipamento" required></select></label>
+      <label>O que precisa de manutenção? *<input id="m-titulo" required placeholder="Ex.: Trocar fonte, revisar sinal, atualizar firmware"></label>
+      <label>Descrição<textarea id="m-descricao" rows="3" placeholder="Sintoma, impacto e o que já foi testado..."></textarea></label>
+      <div class="grid2">
+        <label>Responsável *<input id="m-responsavel" required placeholder="Pessoa ou equipe"></label>
+        <label>Prazo<input id="m-prazo" type="date"></label>
+        <label>Prioridade<select id="m-prioridade"><option>Baixa</option><option selected>Média</option><option>Alta</option><option>Crítica</option></select></label>
+        <label>Situação<select id="m-status"><option>Aberta</option><option>Em atendimento</option><option>Aguardando peça/terceiro</option><option>Concluída</option><option>Cancelada</option></select></label>
+      </div>
+      <p class="erro oculto" id="manutencao-erro" role="alert"></p>
+      <div class="form-actions"><span class="spacer"></span>
+        <button class="btn ghost" id="btn-cancelar-manutencao" type="button">Cancelar</button>
+        <button class="btn primary" type="submit">Salvar solicitação</button></div>
+    </form>
+    <div id="manutencao-historico" class="detalhe-historico oculto"><h3>Histórico da solicitação</h3><ul id="lista-historico-manutencao" class="history"></ul></div>
+  </div>
+</div>
+
 <p class="toast oculto" id="toast" role="status" aria-live="polite"></p>
-<script src="script.js?v=17"></script>
+<script src="script.js?v=18"></script>
 </body>
 </html>

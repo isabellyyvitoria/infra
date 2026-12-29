@@ -199,3 +199,20 @@ thead th{background:#0e1a20}
   .disp{justify-content:flex-end}
   .bar-track.mini{width:80px}
 }
+
+/* Gestão de manutenção e relatórios */
+.cards{grid-template-columns:repeat(5,1fr)}
+.card.manut{border-top-color:var(--info)} .card.manut strong{color:var(--info)}
+.panel-head-actions{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.estado-vazio.compacto{padding:26px 12px 20px}
+.tabela-manutencao{min-width:900px}
+.prazo-vencido{color:var(--bad);font-weight:700}
+@media (max-width:1100px){.cards{grid-template-columns:repeat(3,1fr)}}
+@media (max-width:900px){
+  .cards{grid-template-columns:1fr 1fr}
+  .card.manut{grid-column:1/-1}
+  .panel-head-actions .btn{width:100%;min-height:50px}
+  .tabela-manutencao{min-width:0}
+  .sidebar nav a{font-size:14px}
+}

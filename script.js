@@ -5,6 +5,9 @@
    para poder ser testado sem navegador. */
 
 const STATUS = ['Ativo', 'Em manutenção', 'Em atenção', 'Inativo'];
+const CATEGORIAS = ['Servidor', 'Computador', 'Notebook', 'Switch', 'Roteador', 'Firewall', 'Access Point', 'Impressora', 'Storage', 'Outro'];
+const STATUS_MANUTENCAO = ['Aberta', 'Em atendimento', 'Aguardando peça/terceiro', 'Concluída', 'Cancelada'];
+const PRIORIDADES = ['Baixa', 'Média', 'Alta', 'Crítica'];
 /* v2: a central abre zerada; o cadastro de exemplos da v1 não é carregado. */
 const CHAVE = 'central-infraestrutura-v2';
 
@@ -77,6 +80,9 @@ function validarEquipamento(dados, itens, ignorarId) {
   if (dupIp) erros.push(`O IP ${dados.ip.trim()} já está em uso por “${dupIp.nome}” (${dupIp.unidade}).`);
   const dupHost = hostnameDuplicado(itens, dados.hostname, ignorarId);
   if (dupHost) erros.push(`O hostname ${dados.hostname.trim()} já está em uso por “${dupHost.nome}” (${dupHost.unidade}).`);
+  const patrimonio = String(dados.patrimonio || '').trim().toLowerCase();
+  const dupPatrimonio = patrimonio && itens.find((i) => String(i.patrimonio || '').trim().toLowerCase() === patrimonio && i.id !== ignorarId && i.status !== 'Inativo');
+  if (dupPatrimonio) erros.push(`O patrimônio ${dados.patrimonio.trim()} já está em uso por “${dupPatrimonio.nome}” (${dupPatrimonio.unidade}).`);
   return erros;
 }
 
@@ -180,6 +186,137 @@ function indicadores(itens) {
   };
 }
 
+
+function manutencaoPendente(m) {
+  return m.status !== 'Concluída' && m.status !== 'Cancelada';
+}
+
+function validarManutencao(dados, itens) {
+  const erros = [];
+  if (!dados.equipamentoId || !itens.some((i) => i.id === dados.equipamentoId)) erros.push('Escolha um equipamento cadastrado.');
+  if (!dados.titulo || !dados.titulo.trim()) erros.push('Informe o que precisa de manutenção.');
+  if (!dados.responsavel || !dados.responsavel.trim()) erros.push('Informe quem fica responsável.');
+  if (!PRIORIDADES.includes(dados.prioridade)) erros.push('Prioridade inválida.');
+  if (!STATUS_MANUTENCAO.includes(dados.status)) erros.push('Situação da manutenção inválida.');
+  if (dados.prazo && !/^\d{4}-\d{2}-\d{2}$/.test(dados.prazo)) erros.push('Prazo inválido.');
+  return erros;
+}
+
+function criarManutencao(dados, equipamento, agora, id) {
+  return {
+    id, equipamentoId: equipamento.id,
+    equipamentoNome: equipamento.nome, equipamentoTipo: equipamento.tipo,
+    unidade: equipamento.unidade, patrimonio: equipamento.patrimonio || '',
+    titulo: dados.titulo.trim(), descricao: (dados.descricao || '').trim(),
+    responsavel: dados.responsavel.trim(), prioridade: dados.prioridade,
+    status: dados.status, prazo: dados.prazo || '',
+    abertaEm: agora, concluidaEm: dados.status === 'Concluída' ? agora : '',
+    historico: [{ quando: agora, acao: 'manutencao-aberta', texto: `Manutenção aberta: ${dados.titulo.trim()} (responsável: ${dados.responsavel.trim()}).`, mudancas: [] }],
+  };
+}
+
+const CAMPOS_MANUTENCAO = [
+  ['titulo', 'Solicitação'], ['descricao', 'Descrição'], ['responsavel', 'Responsável'],
+  ['prioridade', 'Prioridade'], ['status', 'Situação'], ['prazo', 'Prazo'],
+];
+
+function atualizarManutencao(manutencao, dados, agora) {
+  const mudancas = CAMPOS_MANUTENCAO
+    .filter(([campo]) => String(manutencao[campo] ?? '') !== String(dados[campo] ?? ''))
+    .map(([campo, rotulo]) => ({ campo, rotulo, de: manutencao[campo] || '—', para: dados[campo] || '—' }));
+  const atualizada = { ...manutencao, ...dados, historico: [...(manutencao.historico || [])] };
+  atualizada.concluidaEm = dados.status === 'Concluída' ? (manutencao.concluidaEm || agora) : '';
+  atualizada.historico.push({
+    quando: agora,
+    acao: dados.status === 'Concluída' && manutencao.status !== 'Concluída' ? 'manutencao-concluida' : 'manutencao-atualizada',
+    texto: dados.status === 'Concluída' && manutencao.status !== 'Concluída'
+      ? `Manutenção concluída: ${atualizada.titulo}.`
+      : mudancas.length ? `Manutenção atualizada: ${atualizada.titulo}.` : 'Manutenção salva sem alterações.',
+    mudancas,
+  });
+  return { manutencao: atualizada, mudancas };
+}
+
+function resumoManutencoes(manutencoes, hoje) {
+  const dataHoje = hoje || new Date().toISOString().slice(0, 10);
+  return {
+    total: manutencoes.length,
+    pendentes: manutencoes.filter(manutencaoPendente).length,
+    abertas: manutencoes.filter((m) => m.status === 'Aberta').length,
+    emAtendimento: manutencoes.filter((m) => m.status === 'Em atendimento').length,
+    aguardando: manutencoes.filter((m) => m.status === 'Aguardando peça/terceiro').length,
+    concluidas: manutencoes.filter((m) => m.status === 'Concluída').length,
+    canceladas: manutencoes.filter((m) => m.status === 'Cancelada').length,
+    vencidas: manutencoes.filter((m) => manutencaoPendente(m) && m.prazo && m.prazo < dataHoje).length,
+  };
+}
+
+function filtrarManutencoes(manutencoes, { busca = '', status = '', prioridade = '', unidade = '' } = {}) {
+  const termo = normalizarTexto(busca.trim());
+  const peso = { 'Crítica': 0, 'Alta': 1, 'Média': 2, 'Baixa': 3 };
+  return manutencoes.filter((m) => {
+    if (status && m.status !== status) return false;
+    if (prioridade && m.prioridade !== prioridade) return false;
+    if (unidade && m.unidade !== unidade) return false;
+    if (!termo) return true;
+    const texto = normalizarTexto([m.titulo, m.descricao, m.equipamentoNome, m.equipamentoTipo, m.unidade, m.patrimonio, m.responsavel].join(' '));
+    return termo.split(/\s+/).every((p) => texto.includes(p));
+  }).sort((a, b) =>
+    Number(manutencaoPendente(b)) - Number(manutencaoPendente(a)) ||
+    (peso[a.prioridade] ?? 9) - (peso[b.prioridade] ?? 9) ||
+    String(a.prazo || '9999-12-31').localeCompare(String(b.prazo || '9999-12-31')) ||
+    String(b.abertaEm).localeCompare(String(a.abertaEm)));
+}
+
+function gerarCSVManutencoes(manutencoes) {
+  const cabecalho = ['Solicitação', 'Equipamento', 'Categoria', 'Unidade', 'Patrimônio', 'Responsável', 'Prioridade', 'Situação', 'Prazo', 'Aberta em', 'Concluída em', 'Descrição'];
+  const linhas = manutencoes.map((m) => [m.titulo, m.equipamentoNome, m.equipamentoTipo, m.unidade, m.patrimonio, m.responsavel, m.prioridade, m.status, m.prazo, m.abertaEm, m.concluidaEm, m.descricao].map(escaparCSV).join(';'));
+  return '\ufeff' + [cabecalho.join(';'), ...linhas].join('\r\n');
+}
+
+function gerarRelatorio(itens, manutencoes, agora) {
+  const ind = indicadores(itens);
+  const man = resumoManutencoes(manutencoes, String(agora).slice(0, 10));
+  const linhas = [
+    '# Central de Infraestrutura — Relatório', '',
+    `Gerado em ${String(agora).slice(0, 10)}.`, '',
+    '## Inventário', '',
+    `- Total de equipamentos: ${ind.total}`,
+    `- Ativos: ${ind.ativos}`,
+    `- Em atenção ou manutenção: ${ind.atencao}`,
+    `- Inativos: ${ind.inativos}`, '',
+    '### Equipamentos por unidade', '',
+    '| Unidade | Total | Ativos | Em atenção | Inativos | Disponibilidade declarada |',
+    '| --- | ---: | ---: | ---: | ---: | ---: |',
+    ...(ind.porUnidade.length ? ind.porUnidade.map((u) => `| ${u.nome} | ${u.total} | ${u.ativos} | ${u.atencao} | ${u.inativos} | ${u.pctAtivos}% |`) : ['| — | 0 | 0 | 0 | 0 | 0% |']),
+    '', '### Equipamentos por categoria', '',
+    ...(ind.porTipo.length ? ind.porTipo.map((d) => `- ${d.nome}: ${d.total} (${d.pct}%)`) : ['- Sem equipamentos cadastrados.']),
+    '', '## Manutenção', '',
+    `- Pendentes: ${man.pendentes} (${man.abertas} abertas, ${man.emAtendimento} em atendimento, ${man.aguardando} aguardando peça/terceiro)`,
+    `- Vencidas: ${man.vencidas}`,
+    `- Concluídas: ${man.concluidas}`,
+    `- Canceladas: ${man.canceladas}`, '',
+    '### Manutenções pendentes', '',
+  ];
+  const pendentes = filtrarManutencoes(manutencoes).filter(manutencaoPendente);
+  if (pendentes.length) {
+    linhas.push('| Prioridade | Solicitação | Equipamento | Unidade | Patrimônio | Responsável | Situação | Prazo |', '| --- | --- | --- | --- | --- | --- | --- | --- |');
+    for (const m of pendentes) linhas.push(`| ${m.prioridade} | ${m.titulo} | ${m.equipamentoNome} | ${m.unidade} | ${m.patrimonio || '—'} | ${m.responsavel} | ${m.status} | ${m.prazo || '—'} |`);
+  } else linhas.push('Nenhuma manutenção pendente.');
+  return linhas.join('\n') + '\n';
+}
+
+function exemplosManutencoes(itens, agora) {
+  const porId = Object.fromEntries(itens.map((i) => [i.id, i]));
+  const pedidos = [
+    ['ex-5', 'Melhorar sinal do Wi-Fi', 'Sinal fraco no fim do corredor; testar posição e canal.', 'Suporte', 'Média', 'Aberta', ''],
+    ['ex-8', 'Trocar kit de fusão', 'Troca agendada do kit de fusão da impressora.', 'Suporte', 'Alta', 'Aguardando peça/terceiro', ''],
+    ['ex-11', 'Trocar bateria do notebook reserva', 'Notebook aguardando bateria nova para voltar ao uso.', 'Suporte', 'Baixa', 'Em atendimento', ''],
+  ];
+  return pedidos.filter(([id]) => porId[id]).map(([id, titulo, descricao, responsavel, prioridade, status, prazo], idx) =>
+    criarManutencao({ equipamentoId: id, titulo, descricao, responsavel, prioridade, status, prazo }, porId[id], agora, 'man-ex-' + (idx + 1)));
+}
+
 function normalizarImportacao(dados, agora) {
   const lista = Array.isArray(dados) ? dados : dados && Array.isArray(dados.itens) ? dados.itens : null;
   if (!lista) throw new Error('o arquivo não contém uma lista de equipamentos.');
@@ -205,23 +342,46 @@ function normalizarImportacao(dados, agora) {
     if (erros.length) throw new Error(`“${item.nome}”: ${erros.join(' ')}`);
   }
   const auditoria = !Array.isArray(dados) && Array.isArray(dados.auditoria) ? dados.auditoria : [];
-  return { itens, auditoria };
+  const listaManutencoes = !Array.isArray(dados) && Array.isArray(dados.manutencoes) ? dados.manutencoes : [];
+  const idsManutencoes = new Set();
+  const manutencoes = listaManutencoes.map((m, idx) => {
+    if (!m || typeof m.titulo !== 'string' || !m.titulo.trim()) throw new Error(`a manutenção ${idx + 1} está sem solicitação.`);
+    const equipamento = itens.find((i) => i.id === m.equipamentoId);
+    if (m.equipamentoId && !equipamento) throw new Error(`a manutenção “${m.titulo}” aponta para equipamento que não está na cópia.`);
+    let id = String(m.id || 'man-imp-' + (idx + 1));
+    if (idsManutencoes.has(id)) id = 'man-imp-' + (idx + 1) + '-' + id;
+    idsManutencoes.add(id);
+    const status = STATUS_MANUTENCAO.includes(m.status) ? m.status : 'Aberta';
+    return {
+      id, equipamentoId: equipamento ? equipamento.id : null,
+      equipamentoNome: m.equipamentoNome || equipamento?.nome || 'Equipamento excluído',
+      equipamentoTipo: m.equipamentoTipo || equipamento?.tipo || '', unidade: m.unidade || equipamento?.unidade || '',
+      patrimonio: m.patrimonio || equipamento?.patrimonio || '', titulo: m.titulo.trim(),
+      descricao: m.descricao || '', responsavel: m.responsavel || 'Não informado',
+      prioridade: PRIORIDADES.includes(m.prioridade) ? m.prioridade : 'Média', status,
+      prazo: /^\d{4}-\d{2}-\d{2}$/.test(m.prazo || '') ? m.prazo : '',
+      abertaEm: m.abertaEm || agora, concluidaEm: status === 'Concluída' ? (m.concluidaEm || agora) : '',
+      historico: Array.isArray(m.historico) && m.historico.length ? m.historico
+        : [{ quando: agora, acao: 'importacao', texto: 'Manutenção importada de cópia JSON.', mudancas: [] }],
+    };
+  });
+  return { itens, auditoria, manutencoes };
 }
 
-function exportarJSON(itens, auditoria, agora) {
-  return JSON.stringify({ versao: 2, exportadoEm: agora, itens, auditoria }, null, 2);
+function exportarJSON(itens, auditoria, agora, manutencoes = []) {
+  return JSON.stringify({ versao: 3, exportadoEm: agora, itens, auditoria, manutencoes }, null, 2);
 }
 
 function desserializarEstado(bruto) {
-  if (!bruto) return { itens: [], auditoria: [] };
+  if (!bruto) return { itens: [], auditoria: [], manutencoes: [] };
   try {
     const dados = JSON.parse(bruto);
-    if (Array.isArray(dados)) return { itens: dados, auditoria: [] };
+    if (Array.isArray(dados)) return { itens: dados, auditoria: [], manutencoes: [] };
     if (dados && Array.isArray(dados.itens)) {
-      return { itens: dados.itens, auditoria: Array.isArray(dados.auditoria) ? dados.auditoria : [] };
+      return { itens: dados.itens, auditoria: Array.isArray(dados.auditoria) ? dados.auditoria : [], manutencoes: Array.isArray(dados.manutencoes) ? dados.manutencoes : [] };
     }
   } catch (e) { /* cadastro ilegível: começa zerado */ }
-  return { itens: [], auditoria: [] };
+  return { itens: [], auditoria: [], manutencoes: [] };
 }
 
 function carregarEstado(storage) {
@@ -233,7 +393,7 @@ function salvarEstado(storage, estado) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { STATUS, CHAVE, CAMPOS, validarIP, validarHostname, filtrar, contarPor, resumo, indicadores, diferencas, criarEquipamento, editarEquipamento, excluirEquipamento, normalizarImportacao, exportarJSON, desserializarEstado, carregarEstado, salvarEstado, ipDuplicado, hostnameDuplicado, validarEquipamento, gerarCSV, exemplos };
+  module.exports = { STATUS, CATEGORIAS, STATUS_MANUTENCAO, PRIORIDADES, CHAVE, CAMPOS, manutencaoPendente, validarManutencao, criarManutencao, atualizarManutencao, resumoManutencoes, filtrarManutencoes, gerarCSVManutencoes, gerarRelatorio, exemplosManutencoes, validarIP, validarHostname, filtrar, contarPor, resumo, indicadores, diferencas, criarEquipamento, editarEquipamento, excluirEquipamento, normalizarImportacao, exportarJSON, desserializarEstado, carregarEstado, salvarEstado, ipDuplicado, hostnameDuplicado, validarEquipamento, gerarCSV, exemplos };
 }
 
 /* ---------------- Interface ---------------- */
@@ -242,10 +402,11 @@ if (typeof document !== 'undefined') {
   let estado = carregarEstado(localStorage);
   let itens = estado.itens;
   let auditoria = estado.auditoria;
+  let manutencoes = estado.manutencoes || [];
   salvar();
 
   function salvar() {
-    estado = { itens, auditoria };
+    estado = { itens, auditoria, manutencoes };
     try { salvarEstado(localStorage, estado); } catch (e) { /* sem espaço: mantém em memória */ }
   }
   function esc(s) {
@@ -258,6 +419,17 @@ if (typeof document !== 'undefined') {
   }
   function classeStatus(status) {
     return { 'Ativo': 'ativo', 'Em manutenção': 'manutencao', 'Em atenção': 'atencao', 'Inativo': 'inativo' }[status] || 'ativo';
+  }
+  function classeManutencao(status) {
+    return { 'Aberta': 'atencao', 'Em atendimento': 'manutencao', 'Aguardando peça/terceiro': 'manutencao', 'Concluída': 'ativo', 'Cancelada': 'inativo' }[status] || 'atencao';
+  }
+  function classePrioridade(prioridade) {
+    return { 'Crítica': 'inativo', 'Alta': 'atencao', 'Média': 'manutencao', 'Baixa': 'ativo' }[prioridade] || 'manutencao';
+  }
+  function formatarPrazo(prazo) {
+    if (!prazo) return '—';
+    const [ano, mes, dia] = prazo.split('-');
+    return `${dia}/${mes}/${ano}`;
   }
   function toast(msg) {
     const el = $('toast');
@@ -292,6 +464,11 @@ if (typeof document !== 'undefined') {
     $('kpi-ativos').textContent = r.ativos;
     $('kpi-atencao').textContent = r.atencao;
     $('kpi-inativos').textContent = r.inativos;
+    const rm = resumoManutencoes(manutencoes);
+    $('kpi-manutencoes').textContent = rm.pendentes;
+    $('kpi-manutencoes-detalhe').textContent = rm.total === 0 ? 'nenhuma solicitação'
+      : rm.vencidas ? `${rm.vencidas} vencida(s) · ${rm.concluidas} concluída(s)`
+      : `${rm.abertas} aberta(s) · ${rm.concluidas} concluída(s)`;
 
     const ind = indicadores(itens);
     desenharBarras($('grafico-unidades'), ind.porUnidade.map((u) => ({ nome: u.nome, total: u.total, pct: u.participacao })));
@@ -342,9 +519,39 @@ if (typeof document !== 'undefined') {
         <td><span class="acoes"><button class="row-btn" type="button" data-detalhe="${esc(i.id)}">Detalhes</button><button class="row-btn" type="button" data-editar="${esc(i.id)}">Editar</button></span></td>
       </tr>`).join('');
 
+    preencherFiltro($('filtro-manutencao-unidade'), [...new Set(manutencoes.map((m) => m.unidade).filter(Boolean))].sort(), 'Todas as unidades');
+    const manutencoesVisiveis = filtrarManutencoes(manutencoes, {
+      busca: $('busca-manutencao').value,
+      status: $('filtro-manutencao-status').value,
+      prioridade: $('filtro-manutencao-prioridade').value,
+      unidade: $('filtro-manutencao-unidade').value,
+    });
+    const semManutencao = manutencoes.length === 0;
+    $('manutencao-contagem').textContent = semManutencao
+      ? 'Solicitações vinculadas aos equipamentos, com responsável, prioridade, prazo e conclusão.'
+      : `${rm.pendentes} pendente(s) · ${rm.concluidas} concluída(s)${rm.vencidas ? ` · ${rm.vencidas} vencida(s)` : ''}`;
+    $('manutencao-vazia').classList.toggle('oculto', !semManutencao);
+    $('toolbar-manutencao').classList.toggle('oculto', semManutencao);
+    $('table-wrap-manutencao').classList.toggle('oculto', semManutencao);
+    $('manutencao-sem-resultado').classList.toggle('oculto', semManutencao || manutencoesVisiveis.length > 0);
+    $('btn-nova-manutencao').disabled = itens.length === 0;
+    $('btn-nova-manutencao').title = itens.length ? '' : 'Cadastre um equipamento primeiro';
+    const hoje = new Date().toISOString().slice(0, 10);
+    $('tbody-manutencao').innerHTML = manutencoesVisiveis.map((m) => `
+      <tr>
+        <td><span class="nome">${esc(m.titulo)}</span>${m.descricao ? `<span class="detalhe">${esc(m.descricao)}</span>` : ''}<span class="detalhe">Aberta em ${esc(formatarData(m.abertaEm))}${m.concluidaEm ? ' · concluída em ' + esc(formatarData(m.concluidaEm)) : ''}</span></td>
+        <td data-rotulo="Equipamento">${esc(m.equipamentoNome)}<span class="detalhe">${esc(m.equipamentoTipo)} · ${esc(m.unidade)}${m.patrimonio ? ' · ' + esc(m.patrimonio) : ''}</span></td>
+        <td data-rotulo="Responsável">${esc(m.responsavel)}</td>
+        <td data-rotulo="Prioridade"><span class="pill ${classePrioridade(m.prioridade)}">${esc(m.prioridade)}</span></td>
+        <td data-rotulo="Situação"><span class="pill ${classeManutencao(m.status)}">${esc(m.status)}</span></td>
+        <td data-rotulo="Prazo"><span class="${manutencaoPendente(m) && m.prazo && m.prazo < hoje ? 'prazo-vencido' : ''}">${esc(formatarPrazo(m.prazo))}${manutencaoPendente(m) && m.prazo && m.prazo < hoje ? ' · vencido' : ''}</span></td>
+        <td><span class="acoes">${manutencaoPendente(m) ? `<button class="row-btn" type="button" data-concluir-manutencao="${esc(m.id)}">Concluir</button>` : ''}<button class="row-btn" type="button" data-editar-manutencao="${esc(m.id)}">Editar</button></span></td>
+      </tr>`).join('');
+
     const recentes = [
       ...itens.flatMap((i) => (i.historico || []).map((h) => ({ ...h, nome: i.nome }))),
       ...auditoria,
+      ...manutencoes.flatMap((m) => (m.historico || []).map((h) => ({ ...h, nome: m.equipamentoNome }))),
     ]
       .sort((a, b) => String(b.quando).localeCompare(String(a.quando)))
       .slice(0, 12);
@@ -371,6 +578,10 @@ if (typeof document !== 'undefined') {
     ];
     $('detalhe-campos').innerHTML = linhas.map(([rotulo, valor]) =>
       `<div><dt>${esc(rotulo)}</dt><dd>${valor ? esc(valor) : '<span class="muted">Não informado</span>'}</dd></div>`).join('');
+    const doEquipamento = filtrarManutencoes(manutencoes.filter((m) => m.equipamentoId === item.id));
+    $('detalhe-manutencoes-lista').innerHTML = doEquipamento.length
+      ? doEquipamento.map((m) => `<li><time>${esc(formatarData(m.abertaEm))}</time><span><span class="quem">${esc(m.titulo)}</span> — <span class="pill ${classeManutencao(m.status)}">${esc(m.status)}</span> · ${esc(m.prioridade)} · responsável: ${esc(m.responsavel)}${m.prazo ? ' · prazo ' + esc(formatarPrazo(m.prazo)) : ''}</span></li>`).join('')
+      : '<li>Nenhuma manutenção solicitada para este equipamento.</li>';
     const hist = [...(item.historico || [])].reverse();
     $('detalhe-historico-lista').innerHTML = hist.length
       ? hist.map((h) => `<li><time>${esc(formatarData(h.quando))}</time><span>${esc(h.texto)}${mudancasHTML(h)}</span></li>`).join('')
@@ -414,7 +625,7 @@ if (typeof document !== 'undefined') {
   $('btn-cancelar').addEventListener('click', fecharModal);
   $('overlay').addEventListener('click', (e) => { if (e.target === $('overlay')) fecharModal(); });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { fecharModal(); fecharDetalhe(); $('overlay-exportar').classList.add('oculto'); }
+    if (e.key === 'Escape') { fecharModal(); fecharDetalhe(); fecharManutencao(); $('overlay-exportar').classList.add('oculto'); }
   });
   $('tbody').addEventListener('click', (e) => {
     const editar = e.target.closest('[data-editar]');
@@ -430,6 +641,102 @@ if (typeof document !== 'undefined') {
   $('overlay-detalhe').addEventListener('click', (e) => { if (e.target === $('overlay-detalhe')) fecharDetalhe(); });
   $('btn-detalhe-editar').addEventListener('click', () => { const item = detalheAtual; fecharDetalhe(); if (item) abrirModal(item); });
   $('btn-detalhe-excluir').addEventListener('click', () => { if (detalheAtual) excluir(detalheAtual.id); });
+
+
+  function sincronizarStatusEquipamento(equipamentoId, agora) {
+    const item = itens.find((i) => i.id === equipamentoId);
+    if (!item) return;
+    const pendente = manutencoes.some((m) => m.equipamentoId === equipamentoId && manutencaoPendente(m));
+    if (pendente && item.status === 'Ativo') {
+      const { item: atualizado } = editarEquipamento(item, { ...item, status: 'Em manutenção' }, agora);
+      itens[itens.indexOf(item)] = atualizado;
+    } else if (!pendente && item.status === 'Em manutenção') {
+      const { item: atualizado } = editarEquipamento(item, { ...item, status: 'Ativo' }, agora);
+      itens[itens.indexOf(item)] = atualizado;
+    }
+  }
+
+  function preencherEquipamentosManutencao(selecionado) {
+    const ordenados = [...itens].sort((a, b) => a.unidade.localeCompare(b.unidade) || a.nome.localeCompare(b.nome));
+    $('m-equipamento').innerHTML = ordenados.length
+      ? ordenados.map((i) => `<option value="${esc(i.id)}"${i.id === selecionado ? ' selected' : ''}>${esc(i.nome)} — ${esc(i.unidade)}${i.patrimonio ? ' · ' + esc(i.patrimonio) : ''}</option>`).join('')
+      : '<option value="">Cadastre um equipamento primeiro</option>';
+  }
+  function abrirManutencao(manutencao, equipamentoId) {
+    $('manutencao-erro').classList.add('oculto');
+    $('m-id').value = manutencao ? manutencao.id : '';
+    $('manutencao-titulo').textContent = manutencao ? 'Editar solicitação de manutenção' : 'Nova solicitação de manutenção';
+    preencherEquipamentosManutencao(manutencao?.equipamentoId || equipamentoId || itens[0]?.id);
+    $('m-equipamento').disabled = Boolean(manutencao);
+    $('m-titulo').value = manutencao?.titulo || '';
+    $('m-descricao').value = manutencao?.descricao || '';
+    $('m-responsavel').value = manutencao?.responsavel || '';
+    $('m-prazo').value = manutencao?.prazo || '';
+    $('m-prioridade').value = manutencao?.prioridade || 'Média';
+    $('m-status').value = manutencao?.status || 'Aberta';
+    const hist = $('manutencao-historico');
+    if (manutencao?.historico?.length) {
+      hist.classList.remove('oculto');
+      $('lista-historico-manutencao').innerHTML = [...manutencao.historico].reverse()
+        .map((h) => `<li><time>${esc(formatarData(h.quando))}</time><span>${esc(h.texto)}${mudancasHTML(h)}</span></li>`).join('');
+    } else hist.classList.add('oculto');
+    $('overlay-manutencao').classList.remove('oculto');
+    $('m-titulo').focus();
+  }
+  function fecharManutencao() { $('overlay-manutencao').classList.add('oculto'); }
+
+  $('btn-nova-manutencao').addEventListener('click', () => abrirManutencao(null));
+  $('btn-detalhe-manutencao').addEventListener('click', () => { const item = detalheAtual; fecharDetalhe(); if (item) abrirManutencao(null, item.id); });
+  $('btn-fechar-manutencao').addEventListener('click', fecharManutencao);
+  $('btn-cancelar-manutencao').addEventListener('click', fecharManutencao);
+  $('overlay-manutencao').addEventListener('click', (e) => { if (e.target === $('overlay-manutencao')) fecharManutencao(); });
+  $('tbody-manutencao').addEventListener('click', (e) => {
+    const concluir = e.target.closest('[data-concluir-manutencao]');
+    const editar = e.target.closest('[data-editar-manutencao]');
+    const id = concluir ? concluir.dataset.concluirManutencao : editar ? editar.dataset.editarManutencao : null;
+    if (!id) return;
+    const manutencao = manutencoes.find((m) => m.id === id);
+    if (!manutencao) return;
+    if (editar) { abrirManutencao(manutencao); return; }
+    if (!confirm(`Concluir a manutenção “${manutencao.titulo}”?`)) return;
+    const agora = new Date().toISOString();
+    const { manutencao: atualizada } = atualizarManutencao(manutencao, { ...manutencao, status: 'Concluída' }, agora);
+    manutencoes[manutencoes.indexOf(manutencao)] = atualizada;
+    sincronizarStatusEquipamento(atualizada.equipamentoId, agora);
+    salvar(); render(); toast('Manutenção concluída.');
+  });
+  $('form-manutencao').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const id = $('m-id').value || null;
+    const existente = id ? manutencoes.find((m) => m.id === id) : null;
+    const dados = {
+      equipamentoId: existente?.equipamentoId || $('m-equipamento').value,
+      titulo: $('m-titulo').value.trim(), descricao: $('m-descricao').value.trim(),
+      responsavel: $('m-responsavel').value.trim(), prazo: $('m-prazo').value,
+      prioridade: $('m-prioridade').value, status: $('m-status').value,
+    };
+    const erros = validarManutencao(dados, itens);
+    if (erros.length) {
+      const caixa = $('manutencao-erro');
+      caixa.textContent = erros.join(' ');
+      caixa.classList.remove('oculto');
+      return;
+    }
+    const agora = new Date().toISOString();
+    if (existente) {
+      const { manutencao: atualizada, mudancas } = atualizarManutencao(existente, dados, agora);
+      manutencoes[manutencoes.indexOf(existente)] = atualizada;
+      sincronizarStatusEquipamento(atualizada.equipamentoId, agora);
+      toast(mudancas.length ? 'Solicitação de manutenção atualizada.' : 'Nenhuma alteração para salvar.');
+    } else {
+      const equipamento = itens.find((i) => i.id === dados.equipamentoId);
+      const nova = criarManutencao(dados, equipamento, agora, 'man-' + Date.now().toString(36));
+      manutencoes.push(nova);
+      sincronizarStatusEquipamento(nova.equipamentoId, agora);
+      toast('Solicitação de manutenção aberta.');
+    }
+    salvar(); fecharManutencao(); render();
+  });
 
   $('form').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -468,8 +775,11 @@ if (typeof document !== 'undefined') {
     const item = itens.find((i) => i.id === id);
     if (!item) return;
     if (!confirm(`Excluir “${item.nome}” do cadastro? A exclusão fica registrada no histórico.`)) return;
+    const pendentes = manutencoes.filter((m) => m.equipamentoId === id && manutencaoPendente(m)).length;
+    if (pendentes && !confirm(`Este equipamento tem ${pendentes} manutenção(ões) pendente(s). O histórico das solicitações será mantido. Excluir mesmo assim?`)) return;
     const resultado = excluirEquipamento(itens, id, new Date().toISOString());
     itens = resultado.itens;
+    manutencoes = manutencoes.map((m) => m.equipamentoId === id ? { ...m, equipamentoId: null } : m);
     if (resultado.registro) auditoria.push(resultado.registro);
     salvar();
     fecharModal();
@@ -479,7 +789,7 @@ if (typeof document !== 'undefined') {
   }
   $('btn-excluir').addEventListener('click', () => excluir($('f-id').value));
 
-  for (const id of ['busca', 'filtro-unidade', 'filtro-tipo', 'filtro-status']) {
+  for (const id of ['busca', 'filtro-unidade', 'filtro-tipo', 'filtro-status', 'busca-manutencao', 'filtro-manutencao-status', 'filtro-manutencao-prioridade', 'filtro-manutencao-unidade']) {
     $(id).addEventListener('input', render);
     $(id).addEventListener('change', render);
   }
@@ -497,10 +807,14 @@ if (typeof document !== 'undefined') {
   $('btn-fechar-exportar').addEventListener('click', () => $('overlay-exportar').classList.add('oculto'));
   $('overlay-exportar').addEventListener('click', (e) => { if (e.target === $('overlay-exportar')) $('overlay-exportar').classList.add('oculto'); });
   $('exp-csv').addEventListener('click', () => { baixar('central-infraestrutura.csv', gerarCSV(itens), 'text/csv;charset=utf-8'); toast('Planilha CSV baixada.'); });
-  $('exp-json').addEventListener('click', () => { baixar('central-infraestrutura.json', exportarJSON(itens, auditoria, new Date().toISOString()), 'application/json'); toast('Cópia JSON baixada.'); });
+  $('exp-relatorio').addEventListener('click', () => { baixar('central-infraestrutura-relatorio.md', gerarRelatorio(itens, manutencoes, new Date().toISOString()), 'text/markdown;charset=utf-8'); toast('Relatório baixado.'); });
+  $('exp-csv-manutencao').addEventListener('click', () => { baixar('central-infraestrutura-manutencoes.csv', gerarCSVManutencoes(filtrarManutencoes(manutencoes)), 'text/csv;charset=utf-8'); toast('Planilha de manutenções baixada.'); });
+  $('exp-json').addEventListener('click', () => { baixar('central-infraestrutura.json', exportarJSON(itens, auditoria, new Date().toISOString(), manutencoes), 'application/json'); toast('Cópia JSON baixada.'); });
   function restaurarExemplos() {
     if (itens.length && !confirm('Restaurar os equipamentos de exemplo? O cadastro atual será substituído.')) return;
-    itens = exemplos(new Date().toISOString());
+    const agoraExemplos = new Date().toISOString();
+    itens = exemplos(agoraExemplos);
+    manutencoes = exemplosManutencoes(itens, agoraExemplos);
     auditoria.push({ quando: new Date().toISOString(), acao: 'exemplos', nome: 'Exemplos', texto: 'Equipamentos de exemplo carregados (matriz e filiais).', mudancas: [] });
     salvar();
     $('overlay-exportar').classList.add('oculto');
@@ -516,7 +830,8 @@ if (typeof document !== 'undefined') {
     try {
       const importado = normalizarImportacao(JSON.parse(await arquivo.text()), new Date().toISOString());
       itens = importado.itens;
-      auditoria = [...importado.auditoria, { quando: new Date().toISOString(), acao: 'importacao', nome: 'Importação', texto: `Cadastro importado de cópia JSON (${itens.length} equipamento(s)).`, mudancas: [] }];
+      manutencoes = importado.manutencoes || [];
+      auditoria = [...importado.auditoria, { quando: new Date().toISOString(), acao: 'importacao', nome: 'Importação', texto: `Cadastro importado de cópia JSON (${itens.length} equipamento(s) e ${manutencoes.length} manutenção(ões)).`, mudancas: [] }];
       salvar();
       $('overlay-exportar').classList.add('oculto');
       render();

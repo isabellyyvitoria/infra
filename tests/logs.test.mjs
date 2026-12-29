@@ -146,3 +146,59 @@ const idsRepetidos = normalizarImportacao([
 ok(new Set(idsRepetidos.itens.map((i) => i.id)).size === 2, 'ids repetidos na importação são separados');
 
 console.log(`Fluxo completo (cadastro, edição, exclusão, persistência, exportação e importação): ${total} verificações aprovadas no total.`);
+
+// --- Gestão de manutenção, relatórios e auditoria ---
+const { STATUS_MANUTENCAO, PRIORIDADES, manutencaoPendente, validarManutencao, criarManutencao,
+  atualizarManutencao, resumoManutencoes, filtrarManutencoes, gerarCSVManutencoes,
+  gerarRelatorio, exemplosManutencoes } = require('../script.js');
+
+ok(STATUS_MANUTENCAO.includes('Aguardando peça/terceiro') && PRIORIDADES.includes('Crítica'), 'situações e prioridades de manutenção');
+ok(validarEquipamento({ ...valido, patrimonio: 'pat-0101' }, itens, null).some((e) => e.includes('patrimônio')), 'patrimônio duplicado barrado sem diferenciar caixa');
+
+const equipamentoManutencao = itens[0];
+const dadosManutencao = { equipamentoId: equipamentoManutencao.id, titulo: 'Trocar fonte redundante', descricao: 'Fonte B alarmando.', responsavel: 'Equipe de infraestrutura', prioridade: 'Alta', status: 'Aberta', prazo: '2026-12-30' };
+ok(validarManutencao(dadosManutencao, itens).length === 0, 'solicitação válida passa');
+ok(validarManutencao({ ...dadosManutencao, responsavel: ' ' }, itens).some((e) => e.includes('responsável')), 'responsável obrigatório');
+ok(validarManutencao({ ...dadosManutencao, equipamentoId: 'sumiu' }, itens).some((e) => e.includes('equipamento')), 'equipamento inexistente barrado');
+
+let solicitacoes = [criarManutencao(dadosManutencao, equipamentoManutencao, t0, 'man-1')];
+ok(solicitacoes[0].equipamentoNome === equipamentoManutencao.nome && solicitacoes[0].patrimonio === 'PAT-0101', 'solicitação guarda vínculo, unidade e patrimônio');
+ok(manutencaoPendente(solicitacoes[0]) && solicitacoes[0].historico[0].acao === 'manutencao-aberta', 'abertura entra na auditoria da solicitação');
+
+const andamento = atualizarManutencao(solicitacoes[0], { ...solicitacoes[0], status: 'Em atendimento', responsavel: 'Suporte' }, t1);
+solicitacoes[0] = andamento.manutencao;
+ok(andamento.mudancas.length === 2 && andamento.mudancas.some((m) => m.campo === 'status' && m.de === 'Aberta' && m.para === 'Em atendimento'), 'andamento registra antes e depois');
+const conclusao = atualizarManutencao(solicitacoes[0], { ...solicitacoes[0], status: 'Concluída' }, t2);
+solicitacoes[0] = conclusao.manutencao;
+ok(!manutencaoPendente(solicitacoes[0]) && solicitacoes[0].concluidaEm === t2, 'conclusão fecha pendência e registra quando');
+ok(solicitacoes[0].historico.at(-1).acao === 'manutencao-concluida', 'conclusão entra na auditoria');
+
+solicitacoes.push(criarManutencao({ ...dadosManutencao, titulo: 'Revisar backup', prioridade: 'Crítica', prazo: '2026-12-28' }, itens[9], t0, 'man-2'));
+solicitacoes.push(criarManutencao({ ...dadosManutencao, titulo: 'Atualizar firmware', prioridade: 'Baixa', status: 'Aguardando peça/terceiro', prazo: '' }, itens[3], t0, 'man-3'));
+const resumoMan = resumoManutencoes(solicitacoes, '2026-12-29');
+ok(resumoMan.pendentes === 2 && resumoMan.concluidas === 1 && resumoMan.vencidas === 1, 'resumo conta pendentes, concluídas e vencidas');
+ok(filtrarManutencoes(solicitacoes)[0].id === 'man-2', 'pendente crítica vencida vem primeiro');
+ok(filtrarManutencoes(solicitacoes, { busca: 'pat-0106' }).length === 1, 'busca de manutenção por patrimônio');
+ok(filtrarManutencoes(solicitacoes, { unidade: 'Matriz', prioridade: 'Baixa' }).length === 1, 'filtros de manutenção combinados');
+
+const csvManutencao = gerarCSVManutencoes(solicitacoes);
+ok(csvManutencao.includes('Solicitação;Equipamento;Categoria;Unidade;Patrimônio'), 'CSV de manutenções com vínculo e patrimônio');
+ok(csvManutencao.split('\r\n').length === 4, 'CSV de manutenções com uma linha por solicitação');
+const relatorio = gerarRelatorio(itens, solicitacoes, '2026-12-29T22:00:00.000Z');
+ok(relatorio.includes('## Inventário') && relatorio.includes('Equipamentos por unidade') && relatorio.includes('Manutenções pendentes'), 'relatório cobre inventário, unidades e pendências');
+ok(relatorio.includes('Revisar backup') && !relatorio.split('### Manutenções pendentes')[1].includes('Trocar fonte redundante'), 'relatório lista só pendências na seção própria');
+
+const exemplosMan = exemplosManutencoes(itens, t0);
+ok(exemplosMan.length === 3 && exemplosMan.every((m) => itens.some((i) => i.id === m.equipamentoId)), 'exemplos opcionais de manutenção vinculados');
+ok(resumoManutencoes([]).pendentes === 0 && gerarRelatorio([], [], t0).includes('Nenhuma manutenção pendente'), 'central zerada gera relatório vazio sem quebrar');
+
+const copiaComManutencao = exportarJSON(itens, auditoria, t2, solicitacoes);
+const importadoComManutencao = normalizarImportacao(JSON.parse(copiaComManutencao), t2);
+ok(importadoComManutencao.manutencoes.length === 3 && importadoComManutencao.manutencoes[0].historico.length === 3, 'cópia JSON restaura manutenções e auditoria delas');
+let erroManutencao = '';
+try { normalizarImportacao({ itens, manutencoes: [{ titulo: 'Órfã', equipamentoId: 'nao-existe' }] }, t2); } catch (e) { erroManutencao = e.message; }
+ok(erroManutencao.includes('não está na cópia'), 'importação recusa manutenção órfã');
+salvarEstado(storage, { itens, auditoria, manutencoes: solicitacoes });
+ok(carregarEstado(storage).manutencoes.length === 3, 'manutenções persistem no navegador');
+
+console.log(`Gestão de manutenção e relatórios: ${total} verificações aprovadas no total.`);

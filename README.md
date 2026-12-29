@@ -18,24 +18,27 @@ Em muita empresa pequena e média, o inventário de TI vive em uma planilha que 
 
 A Central de Infraestrutura reúne o cadastro em um painel limpo, com poucas seções e leitura direta:
 
-- **indicadores** de total de equipamentos, ativos, em atenção e inativos;
+- **indicadores** de total de equipamentos, ativos, em atenção, inativos e manutenções pendentes;
 - **gráficos** por unidade, por tipo e por situação, com contagens e percentuais;
 - **indicadores por unidade**: total, ativos, em atenção, inativos, participação no parque e disponibilidade declarada de cada matriz ou filial;
 - **detalhes do equipamento**: visualização individual com todas as informações cadastradas, situação e histórico próprio, com atalho para editar ou excluir;
 - **busca** por nome, hostname, IP, responsável ou patrimônio, com **filtros** por unidade, tipo e situação;
 - **cadastro completo** de cada equipamento: tipo, unidade (matriz ou filial), local/setor, hostname, IP, sistema operacional, responsável, patrimônio/série, situação e observações;
-- **validação** de IP e hostname, com bloqueio de IP ou hostname já em uso por outro equipamento ativo;
+- **validação** de IP e hostname, com bloqueio de IP, hostname ou patrimônio já em uso por outro equipamento ativo;
+- **gestão de manutenção**: solicitações vinculadas ao equipamento (com categoria, unidade e patrimônio), responsável, prioridade, prazo, situação — aberta, em atendimento, aguardando peça/terceiro, concluída ou cancelada —, conclusão rápida, busca e filtros; abrir uma solicitação coloca o equipamento em manutenção e concluir a última pendência devolve o equipamento para ativo;
+- **relatórios exportáveis**: relatório em Markdown com inventário, equipamentos por unidade e categoria, situação e manutenções pendentes, além de planilhas CSV separadas de inventário e de manutenções;
 - **histórico de alterações** detalhado: o que mudou, de qual valor para qual valor e quando, por equipamento e na lista geral — incluindo exclusões e importações;
 - **exportação** em planilha CSV e cópia JSON, com importação da cópia para restaurar o cadastro.
 
-O painel abre **zerado**, sem nenhum equipamento cadastrado, com o botão **Adicionar equipamento** em destaque no topo e no estado vazio para cadastrar o primeiro. Equipamentos de exemplo (matriz e duas filiais) são opcionais: dá para carregá-los pelo link discreto do estado vazio ou em **Exportar → Restaurar exemplos**, e depois editá-los ou excluí-los.
+O painel abre **zerado**, sem nenhum equipamento cadastrado, com o botão **Adicionar equipamento** em destaque no topo e no estado vazio para cadastrar o primeiro. Equipamentos e solicitações de manutenção de exemplo (matriz e duas filiais) são opcionais: dá para carregá-los pelo link discreto do estado vazio ou em **Exportar → Restaurar exemplos**, e depois editá-los ou excluí-los.
 
 ## Como usar
 
 1. Clique em **Adicionar equipamento** (no topo ou no estado vazio) e cadastre o primeiro equipamento.
 2. Confira os indicadores e gráficos da visão geral.
-3. Use a busca e os filtros para encontrar um equipamento; clique no nome ou em **Detalhes** para ver tudo dele, e em **Editar** para atualizar, mudar a situação ou excluir.
-4. Em **Exportar**, baixe a planilha CSV ou a cópia JSON do cadastro.
+3. Use a busca e os filtros para encontrar um equipamento; clique no nome ou em **Detalhes** para ver tudo dele — inclusive as manutenções dele —, e em **Editar** para atualizar, mudar a situação ou excluir.
+4. Em **Gestão de manutenção**, clique em **Nova solicitação**, escolha o equipamento, descreva o serviço, atribua um responsável, prioridade e prazo; acompanhe as pendências e conclua quando terminar.
+5. Em **Exportar**, baixe o relatório, as planilhas CSV ou a cópia JSON completa (equipamentos, manutenções e auditoria).
 
 ## Limites honestos
 
@@ -68,7 +71,7 @@ Sem frameworks e sem etapa de build: `index.html`, `style.css` e `script.js` sep
 
 ## Testes
 
-Os testes automatizados foram executados com sucesso: **57 verificações aprovadas**, cobrindo o cadastro zerado de abertura, integridade dos exemplos opcionais, validação de IP e hostname, indicadores por unidade, tipo e situação, busca e filtros combinados, bloqueio de IP e hostname duplicados, reutilização de hostname de equipamento inativo, geração do CSV com escape de separador e aspas e o fluxo completo de uso: cadastrar, editar com histórico de antes e depois, excluir com registro na auditoria, persistir e recarregar o cadastro, exportar a cópia JSON e importá-la de volta — incluindo recusas de arquivo inválido, equipamento incompleto e IP duplicado na importação.
+Os testes automatizados foram executados com sucesso: **80 verificações aprovadas**, cobrindo o cadastro zerado de abertura, integridade dos exemplos opcionais, validação de IP e hostname, indicadores por unidade, tipo e situação, busca e filtros combinados, bloqueio de IP e hostname duplicados, reutilização de hostname de equipamento inativo, geração do CSV com escape de separador e aspas e o fluxo completo de uso: cadastrar, editar com histórico de antes e depois, excluir com registro na auditoria, persistir e recarregar o cadastro, exportar a cópia JSON e importá-la de volta — incluindo recusas de arquivo inválido, equipamento incompleto e IP duplicado na importação — e a gestão de manutenção completa: abrir solicitação vinculada com patrimônio, atribuir responsável, registrar andamento e conclusão na auditoria, contar pendentes e vencidas, filtrar por unidade/prioridade/patrimônio, gerar CSV e relatório de pendências e restaurar as solicitações pela cópia JSON.
 
 ```bash
 node tests/logs.test.mjs
