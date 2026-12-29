@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Analisador de logs no navegador: importe ou cole registros, classifique erros, filtre e exporte um relatório. Nenhum dado sai do seu aparelho.">
   <title>Analisador de Logs</title>
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
   <div class="barra-topo">
@@ -18,7 +18,7 @@
     <p class="nota">Cole ou importe um arquivo de log. A análise é feita no seu navegador e o arquivo não é enviado para nenhum servidor.</p>
 
     <fieldset class="secao">
-      <legend>1. Enviar o log</legend>
+      <legend>Enviar o log</legend>
       <p class="estado-linha">Situação: <span id="estado-entrada">nenhum log analisado ainda</span></p>
 
       <div id="area-soltar" class="area-soltar">
@@ -40,8 +40,44 @@
       <p id="aviso-entrada" class="aviso" role="status" aria-live="polite"></p>
     </fieldset>
 
-    <fieldset id="painel" class="secao oculto">
-      <legend>2. Resumo da análise</legend>
+    <div class="espaco-trabalho"><aside class="lateral oculto" id="lateral-filtros">
+      <button id="botao-filtros" class="botao-filtros" type="button" aria-expanded="false">Filtros</button>
+      <div class="lateral-conteudo">
+        <h2>Filtros</h2>
+        <div class="filtros-corpo">
+        <div class="filtro-item"><div class="filtro-rotulo"><label for="filtro-busca">Buscar no texto</label></div><input id="filtro-busca" type="search" placeholder="erro, IP, serviço, código HTTP..."></div>
+        <div class="filtro-item"><div class="filtro-rotulo"><label for="filtro-nivel">Nível</label></div>
+            <select id="filtro-nivel">
+              <option value="">Todos</option>
+              <option value="CRITICAL">Crítico</option>
+              <option value="ERROR">Erro</option>
+              <option value="WARN">Aviso</option>
+              <option value="INFO">Informação</option>
+              <option value="DEBUG">Depuração</option>
+              <option value="UNKNOWN">Sem nível</option>
+            </select>
+          </div>
+        <div class="filtro-item"><div class="filtro-rotulo"><label for="filtro-categoria">Categoria</label></div><select id="filtro-categoria"><option value="">Todas</option></select></div>
+        <div class="filtro-item"><div class="filtro-rotulo"><label for="filtro-servico">Serviço</label></div><select id="filtro-servico"><option value="">Todos</option></select></div>
+        <div class="filtro-item"><div class="filtro-rotulo"><label for="ordenacao">Ordenar por</label></div>
+            <select id="ordenacao">
+              <option value="original">Ordem do arquivo</option>
+              <option value="recentes">Mais recentes</option>
+              <option value="antigos">Mais antigos</option>
+              <option value="gravidade">Maior gravidade</option>
+            </select>
+          </div>
+        <div class="filtro-item"><label class="caixa-selecao"><input id="filtro-problemas" type="checkbox"> Só problemas (aviso, erro e crítico)</label></div>
+      </div>
+        <div class="lateral-resumo">
+          <h3>Por nível</h3>
+          <div id="grafico-niveis"></div>
+          <h3>Fontes mais citadas</h3>
+          <div id="grafico-servicos"></div>
+        </div>
+      </div>
+    </aside><div class="principal"><fieldset id="painel" class="secao oculto">
+      <legend>Resumo da análise</legend>
       <p class="estado-linha">Período do log: <span id="periodo-log"></span></p>
 
       <div id="indicadores"></div>
@@ -50,19 +86,7 @@
       <canvas id="grafico-tempo" height="200" aria-label="Gráfico de volume de registros ao longo do tempo"></canvas>
       <p id="legenda-tempo" class="nota"></p>
 
-      <div class="duas-colunas">
-        <div>
-          <h3>Registros por nível</h3>
-          <div id="grafico-niveis"></div>
-        </div>
-        <div>
-          <h3>Principais categorias</h3>
-          <div id="grafico-categorias"></div>
-        </div>
-      </div>
-
-      <h3>Serviços mais citados</h3>
-      <div id="grafico-servicos"></div>
+      <h3>Principais categorias</h3><div id="grafico-categorias"></div>
 
       <h3>Leitura rápida</h3>
       <ul id="insights" class="insights"></ul>
@@ -73,59 +97,17 @@
     </fieldset>
 
     <fieldset id="explorador" class="secao oculto">
-      <legend>3. Registros</legend>
+      <legend>Registros encontrados</legend>
       <p class="estado-linha">Mostrando: <span id="contador-filtro"></span></p>
 
-      <table class="tabela-filtros">
-        <tr>
-          <td><label for="filtro-busca">Buscar no texto</label></td>
-          <td><input id="filtro-busca" type="search" placeholder="erro, IP, serviço, código HTTP..."></td>
-        </tr>
-        <tr>
-          <td><label for="filtro-nivel">Nível</label></td>
-          <td>
-            <select id="filtro-nivel">
-              <option value="">Todos</option>
-              <option value="CRITICAL">Crítico</option>
-              <option value="ERROR">Erro</option>
-              <option value="WARN">Aviso</option>
-              <option value="INFO">Informação</option>
-              <option value="DEBUG">Depuração</option>
-              <option value="UNKNOWN">Sem nível</option>
-            </select>
-          </td>
-        </tr>
-        <tr>
-          <td><label for="filtro-categoria">Categoria</label></td>
-          <td><select id="filtro-categoria"><option value="">Todas</option></select></td>
-        </tr>
-        <tr>
-          <td><label for="filtro-servico">Serviço</label></td>
-          <td><select id="filtro-servico"><option value="">Todos</option></select></td>
-        </tr>
-        <tr>
-          <td><label for="ordenacao">Ordenar por</label></td>
-          <td>
-            <select id="ordenacao">
-              <option value="original">Ordem do arquivo</option>
-              <option value="recentes">Mais recentes</option>
-              <option value="antigos">Mais antigos</option>
-              <option value="gravidade">Maior gravidade</option>
-            </select>
-          </td>
-        </tr>
-        <tr>
-          <td></td>
-          <td><label class="caixa-selecao"><input id="filtro-problemas" type="checkbox"> Só problemas (aviso, erro e crítico)</label></td>
-        </tr>
-      </table>
+      <!-- filtros movidos -->
 
       <div id="lista-registros" class="rolagem-tabela"></div>
       <p class="acoes"><button id="botao-mais" class="oculto" type="button">Mostrar mais registros</button></p>
     </fieldset>
 
     <fieldset id="exportacao" class="secao oculto">
-      <legend>4. Exportar</legend>
+      <legend>Exportar</legend>
       <p>O relatório usa os filtros atuais e resume os números, as categorias, as mensagens repetidas e os registros selecionados.</p>
       <p><label class="caixa-selecao"><input id="mascarar-dados" type="checkbox" checked> Mascarar IPs e e-mails na exportação</label></p>
       <p class="acoes">
@@ -135,7 +117,7 @@
         <button id="copiar-resumo" type="button">Copiar resumo</button>
       </p>
       <p id="aviso-exportacao" class="aviso" role="status" aria-live="polite"></p>
-    </fieldset>
+    </fieldset></div></div>
 
     <fieldset class="secao">
       <legend>Como a classificação funciona</legend>
@@ -154,6 +136,6 @@
     </p>
   </div>
 
-  <script src="script.js?v=4"></script>
+  <script src="script.js?v=5"></script>
 </body>
 </html>

@@ -418,18 +418,16 @@ if (typeof document !== 'undefined') {
   let quantidadeVisivel = 100;
 
   const temaSalvo = localStorage.getItem('analisador-logs-tema');
-  if (temaSalvo === 'escuro' || (!temaSalvo && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-    document.body.classList.add('escuro');
-  }
+  if (temaSalvo === 'claro') document.body.classList.add('claro');
   atualizarBotaoTema();
 
   function atualizarBotaoTema() {
-    $('botao-tema').textContent = document.body.classList.contains('escuro') ? 'Tema claro' : 'Tema escuro';
+    $('botao-tema').textContent = document.body.classList.contains('claro') ? 'Tema escuro' : 'Tema claro';
   }
 
   $('botao-tema').addEventListener('click', () => {
-    document.body.classList.toggle('escuro');
-    localStorage.setItem('analisador-logs-tema', document.body.classList.contains('escuro') ? 'escuro' : 'claro');
+    document.body.classList.toggle('claro');
+    localStorage.setItem('analisador-logs-tema', document.body.classList.contains('claro') ? 'claro' : 'escuro');
     atualizarBotaoTema();
     if (todosRegistros.length) desenharGraficoTempo();
   });
@@ -457,6 +455,13 @@ if (typeof document !== 'undefined') {
     $('painel').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
+  $('botao-filtros').addEventListener('click', () => {
+    const lateral = $('lateral-filtros');
+    const aberta = lateral.classList.toggle('aberta');
+    $('botao-filtros').setAttribute('aria-expanded', String(aberta));
+    $('botao-filtros').textContent = aberta ? 'Fechar filtros' : 'Filtros';
+  });
+
   $('botao-analisar').addEventListener('click', () => analisarTexto($('texto-log').value, 'Texto colado'));
   $('botao-exemplo').addEventListener('click', () => {
     $('texto-log').value = EXEMPLO_LOG;
@@ -471,6 +476,7 @@ if (typeof document !== 'undefined') {
     $('painel').classList.add('oculto');
     $('explorador').classList.add('oculto');
     $('exportacao').classList.add('oculto');
+    $('lateral-filtros').classList.add('oculto');
     $('estado-entrada').textContent = 'Nenhum log analisado ainda';
     avisar('Análise limpa. Nenhum dado ficou salvo no navegador.');
   });
@@ -538,6 +544,7 @@ if (typeof document !== 'undefined') {
     $('painel').classList.remove('oculto');
     $('explorador').classList.remove('oculto');
     $('exportacao').classList.remove('oculto');
+    $('lateral-filtros').classList.remove('oculto');
     $('periodo-log').textContent = resumo.primeiraData
       ? `${formatarData(resumo.primeiraData)} até ${formatarData(resumo.ultimaData)}`
       : 'Sem datas reconhecíveis';
@@ -625,25 +632,35 @@ if (typeof document !== 'undefined') {
       contexto.stroke();
       contexto.fillText(String(Math.round(maior * i / 4)), 8, y + 4);
     }
-    const passo = largura / pontos.length;
-    pontos.forEach((ponto, indice) => {
-      const x = margem.esquerda + indice * passo + 2;
-      const larguraBarra = Math.max(3, passo - 5);
-      const alturaTotal = (ponto.total / maior) * altura;
-      const alturaProblema = (ponto.problemas / maior) * altura;
-      contexto.fillStyle = corPrimaria;
-      contexto.globalAlpha = .38;
-      contexto.fillRect(x, margem.topo + altura - alturaTotal, larguraBarra, alturaTotal);
-      contexto.globalAlpha = 1;
-      contexto.fillStyle = corErro;
-      contexto.fillRect(x, margem.topo + altura - alturaProblema, larguraBarra, alturaProblema);
+    const xDe = (i) => margem.esquerda + (pontos.length === 1 ? largura / 2 : (largura * i) / (pontos.length - 1));
+    const yDe = (v) => margem.topo + altura - (v / maior) * altura;
+    contexto.beginPath();
+    pontos.forEach((ponto, i) => { const x = xDe(i); const y = yDe(ponto.total); i ? contexto.lineTo(x, y) : contexto.moveTo(x, y); });
+    contexto.lineTo(xDe(pontos.length - 1), margem.topo + altura);
+    contexto.lineTo(xDe(0), margem.topo + altura);
+    contexto.closePath();
+    contexto.fillStyle = corPrimaria;
+    contexto.globalAlpha = .45;
+    contexto.fill();
+    contexto.globalAlpha = 1;
+    contexto.beginPath();
+    pontos.forEach((ponto, i) => { const x = xDe(i); const y = yDe(ponto.total); i ? contexto.lineTo(x, y) : contexto.moveTo(x, y); });
+    contexto.strokeStyle = corPrimaria;
+    contexto.lineWidth = 2.5;
+    contexto.stroke();
+    contexto.fillStyle = corErro;
+    pontos.forEach((ponto, i) => {
+      if (!ponto.problemas) return;
+      contexto.beginPath();
+      contexto.arc(xDe(i), yDe(ponto.problemas), 4, 0, Math.PI * 2);
+      contexto.fill();
     });
     contexto.fillStyle = corTexto;
     const formatoHora = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     contexto.fillText(formatoHora.format(pontos[0].inicio), margem.esquerda, alturaCss - 10);
     const ultimo = formatoHora.format(pontos[pontos.length - 1].inicio);
     contexto.fillText(ultimo, Math.max(margem.esquerda, larguraCss - margem.direita - contexto.measureText(ultimo).width), alturaCss - 10);
-    $('legenda-tempo').textContent = 'Barra clara: total de registros. Parte vermelha: avisos, erros e críticos no mesmo intervalo.';
+    $('legenda-tempo').textContent = 'Área azul: total de registros no intervalo. Pontos vermelhos: avisos, erros e críticos.';
   }
 
   window.addEventListener('resize', () => { if (todosRegistros.length) desenharGraficoTempo(); });
@@ -654,13 +671,12 @@ if (typeof document !== 'undefined') {
     const visiveis = registrosFiltrados.slice(0, quantidadeVisivel);
     $('lista-registros').innerHTML = visiveis.length ? `
       <table class="tabela-registros">
-        <thead><tr><th>Data e hora</th><th>Nível</th><th>Categoria / serviço</th><th>Mensagem</th></tr></thead>
+        <thead><tr><th>Data e hora</th><th>Fonte</th><th>Mensagem</th></tr></thead>
         <tbody>${visiveis.map((registro) => `
           <tr>
-            <td class="hora">${formatarData(registro.data)}</td>
-            <td><span class="nivel nivel-${registro.nivel}">${NIVEIS[registro.nivel].rotulo}</span></td>
-            <td>${escaparHtml(registro.categoria)}<br>${escaparHtml(registro.servico)}${registro.http ? `<br>HTTP ${registro.http}` : ''}</td>
-            <td class="mensagem">${escaparHtml(registro.mensagem)}
+            <td class="hora" data-rotulo="Data e hora">${formatarData(registro.data)}</td>
+            <td class="fonte" data-rotulo="Fonte">${escaparHtml(registro.servico)}<br><span class="nota">${escaparHtml(registro.categoria)}${registro.http ? ` · HTTP ${registro.http}` : ''}</span></td>
+            <td class="mensagem" data-rotulo="Mensagem"><span class="nivel nivel-${registro.nivel}">${NIVEIS[registro.nivel].rotulo}</span> ${escaparHtml(registro.mensagem)}
               <details>
                 <summary>Linha original</summary>
                 <pre>${escaparHtml(registro.linhaOriginal)}</pre>
