@@ -1,0 +1,734 @@
+'use strict';
+
+/* Núcleo de leitura e classificação. Fica separado da interface para poder
+   ser testado sem navegador e para a regra de negócio ser fácil de revisar. */
+
+const NIVEIS = {
+  CRITICAL: { rotulo: 'Crítico', peso: 5 },
+  ERROR: { rotulo: 'Erro', peso: 4 },
+  WARN: { rotulo: 'Aviso', peso: 3 },
+  INFO: { rotulo: 'Informação', peso: 2 },
+  DEBUG: { rotulo: 'Depuração', peso: 1 },
+  TRACE: { rotulo: 'Rastreio', peso: 0 },
+  UNKNOWN: { rotulo: 'Sem nível', peso: -1 }
+};
+
+const CATEGORIAS = [
+  { nome: 'Autenticação e acesso', padrao: /\b(auth|login|logout|senha|password|credencial|token|unauthorized|forbidden|acesso negado|permiss[aã]o negada|401|403)\b/i, acao: 'Conferir tentativas repetidas, contas afetadas e se houve mudança recente de senha, token ou permissão.' },
+  { nome: 'Banco de dados', padrao: /\b(banco de dados|database|postgres|mysql|mariadb|mongodb|redis|sql|query|deadlock|conex[aã]o com o banco)\b/i, acao: 'Verificar disponibilidade do banco, limite de conexões, consultas lentas e alterações recentes de estrutura.' },
+  { nome: 'Rede e conectividade', padrao: /\b(rede|network|dns|conex[aã]o recusada|connection refused|host unreachable|sem rota|socket|tls|ssl|certificado|econnrefused|enotfound)\b/i, acao: 'Testar resolução de nome, rota, porta, firewall e validade de certificado a partir da origem do erro.' },
+  { nome: 'Tempo limite', padrao: /\b(timeout|timed out|tempo limite|tempo esgotado|deadline exceeded)\b/i, acao: 'Comparar o tempo limite configurado com a latência do serviço chamado e procurar lentidão no destino.' },
+  { nome: 'Disco e armazenamento', padrao: /\b(disco|disk|storage|armazenamento|no space|sem espa[cç]o|filesystem|sistema de arquivos|quota)\b/i, acao: 'Conferir espaço livre, crescimento de logs, permissões da pasta e limites de cota.' },
+  { nome: 'Permissão', padrao: /\b(permiss[aã]o|permission denied|acesso negado|not allowed|operation not permitted|eacces|eperm)\b/i, acao: 'Revisar usuário do processo, dono dos arquivos e permissões do caminho citado.' },
+  { nome: 'HTTP do cliente (4xx)', padrao: /\bHTTP\/[0-9.]+\s+4\d\d\b|\bstatus[:= ]+4\d\d\b|"(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) [^"]+" 4\d\d\b/i, acao: 'Separar rotas e origens dos 4xx para distinguir erro de uso, rota removida e tentativa indevida.' },
+  { nome: 'HTTP do servidor (5xx)', padrao: /\bHTTP\/[0-9.]+\s+5\d\d\b|\bstatus[:= ]+5\d\d\b|"(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) [^"]+" 5\d\d\b/i, acao: 'Correlacionar os 5xx com o serviço e o horário, depois verificar dependências e registros da aplicação.' },
+  { nome: 'Aplicação', padrao: /\b(exception|exce[cç][aã]o|stack trace|traceback|nullpointer|undefined|falha interna|erro interno|crash|panic|fatal)\b/i, acao: 'Localizar a primeira ocorrência completa, a versão em uso e a mudança imediatamente anterior ao início.' },
+  { nome: 'Sistema operacional', padrao: /\b(kernel|systemd|servi[cç]o|service|processo|process|mem[oó]ria|memory|oom|cpu|reiniciou|restart)\b/i, acao: 'Conferir estado do serviço, consumo de memória e CPU e eventos do sistema no mesmo período.' }
+];
+
+function normalizarNivel(valor) {
+  if (!valor) return 'UNKNOWN';
+  const texto = String(valor).trim().toUpperCase();
+  if (['CRITICAL', 'CRIT', 'FATAL', 'EMERGENCY', 'ALERT', 'CRÍTICO', 'CRITICO'].includes(texto)) return 'CRITICAL';
+  if (['ERROR', 'ERR', 'ERRO', 'SEVERE'].includes(texto)) return 'ERROR';
+  if (['WARN', 'WARNING', 'AVISO', 'ALERTA'].includes(texto)) return 'WARN';
+  if (['INFO', 'INFORMATION', 'INFORMAÇÃO', 'INFORMACAO', 'NOTICE'].includes(texto)) return 'INFO';
+  if (['DEBUG', 'DEPURAÇÃO', 'DEPURACAO'].includes(texto)) return 'DEBUG';
+  if (['TRACE', 'RASTREIO'].includes(texto)) return 'TRACE';
+  return 'UNKNOWN';
+}
+
+function detectarNivel(linha) {
+  const encontrado = linha.match(/\b(CRITICAL|CRIT|FATAL|EMERGENCY|ALERT|ERROR|ERR|ERRO|SEVERE|WARN|WARNING|AVISO|ALERTA|INFO|INFORMATION|NOTICE|DEBUG|TRACE)\b/i);
+  return encontrado ? normalizarNivel(encontrado[1]) : 'UNKNOWN';
+}
+
+function analisarData(valor) {
+  if (!valor) return null;
+  if (typeof valor === 'number') {
+    const ms = valor < 100000000000 ? valor * 1000 : valor;
+    const dataNumero = new Date(ms);
+    return Number.isNaN(dataNumero.getTime()) ? null : dataNumero;
+  }
+  const texto = String(valor).trim();
+  const brasileiro = texto.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/);
+  if (brasileiro) {
+    const [, dia, mes, ano, hora = '0', minuto = '0', segundo = '0'] = brasileiro;
+    const data = new Date(Number(ano), Number(mes) - 1, Number(dia), Number(hora), Number(minuto), Number(segundo));
+    return Number.isNaN(data.getTime()) ? null : data;
+  }
+  const isoSemFuso = texto.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2})(?:[.,](\d{1,3}))?)?$/);
+  if (isoSemFuso) {
+    const [, ano, mes, dia, hora, minuto, segundo = '0', ms = '0'] = isoSemFuso;
+    const data = new Date(Number(ano), Number(mes) - 1, Number(dia), Number(hora), Number(minuto), Number(segundo), Number(ms.padEnd(3, '0')));
+    return Number.isNaN(data.getTime()) ? null : data;
+  }
+  const data = new Date(texto);
+  return Number.isNaN(data.getTime()) ? null : data;
+}
+
+function extrairData(linha) {
+  const padroes = [
+    /\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:[.,]\d{1,6})?)?(?:Z|[+-]\d{2}:?\d{2})?\b/,
+    /\b\d{2}\/\d{2}\/\d{4}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?\b/,
+    /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\s+\d{2}:\d{2}:\d{2}\b/,
+    /\b\d{4}-\d{2}-\d{2}\b/
+  ];
+  for (const padrao of padroes) {
+    const achado = linha.match(padrao);
+    if (achado) {
+      let texto = achado[0];
+      if (/^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/.test(texto)) {
+        texto = `${texto} ${new Date().getFullYear()}`;
+      }
+      const data = analisarData(texto);
+      if (data) return data;
+    }
+  }
+  return null;
+}
+
+function extrairServico(linha, objeto) {
+  if (objeto) {
+    const valor = objeto.service || objeto.servico || objeto.app || objeto.application || objeto.logger || objeto.component || objeto.componente;
+    if (valor) return String(valor).slice(0, 60);
+  }
+  const colchetes = [...linha.matchAll(/\[([^\]\n]{1,60})\]/g)]
+    .map((item) => item[1].trim())
+    .filter((item) => item && !/^\d{4}-\d{2}-\d{2}/.test(item) && normalizarNivel(item) === 'UNKNOWN');
+  if (colchetes.length) return colchetes[0];
+  const chaveValor = linha.match(/\b(?:service|servico|app|component|componente)=([^\s,;]+)/i);
+  return chaveValor ? chaveValor[1].replace(/^"|"$/g, '') : 'Não identificado';
+}
+
+function extrairHttp(linha, objeto) {
+  const candidatos = [];
+  if (objeto) candidatos.push(objeto.status, objeto.statusCode, objeto.httpStatus, objeto.code);
+  for (const candidato of candidatos) {
+    const numero = Number(candidato);
+    if (numero >= 100 && numero <= 599) return numero;
+  }
+  const achado = linha.match(/\bHTTP\/[0-9.]+\s+([1-5]\d\d)\b/i)
+    || linha.match(/"(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+[^"]+"\s+([1-5]\d\d)\b/i)
+    || linha.match(/\bstatus(?:Code)?[:= ]+([1-5]\d\d)\b/i);
+  return achado ? Number(achado[1]) : null;
+}
+
+function extrairIp(linha) {
+  const achado = linha.match(/\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/);
+  return achado ? achado[0] : null;
+}
+
+function classificarCategoria(linha, http) {
+  if (http >= 500) return 'HTTP do servidor (5xx)';
+  if (http >= 400) {
+    const autenticacao = CATEGORIAS[0];
+    if ((http === 401 || http === 403) && autenticacao.padrao.test(linha)) return autenticacao.nome;
+    return 'HTTP do cliente (4xx)';
+  }
+  for (const categoria of CATEGORIAS) {
+    if (categoria.nome.startsWith('HTTP')) continue;
+    if (categoria.padrao.test(linha)) return categoria.nome;
+  }
+  return 'Outro';
+}
+
+function limparMensagem(linha, objeto) {
+  if (objeto) {
+    const mensagem = objeto.message || objeto.mensagem || objeto.msg || objeto.event || objeto.error || objeto.erro;
+    if (mensagem) return String(mensagem).trim();
+  }
+  return linha
+    .replace(/^\s*\[[^\]]+\]\s*/, '')
+    .replace(/^\s*\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?\s*/, '')
+    .replace(/^\s*\d{2}\/\d{2}\/\d{4}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?\s*/, '')
+    .replace(/^\s*(CRITICAL|CRIT|FATAL|ERROR|ERR|ERRO|WARN|WARNING|AVISO|INFO|DEBUG|TRACE)\b[:\s-]*/i, '')
+    .trim() || linha.trim();
+}
+
+function analisarLinha(linhaOriginal, indice) {
+  const linha = String(linhaOriginal).trim();
+  let objeto = null;
+  if (linha.startsWith('{') && linha.endsWith('}')) {
+    try { objeto = JSON.parse(linha); } catch { objeto = null; }
+  }
+  const nivel = objeto
+    ? normalizarNivel(objeto.level || objeto.nivel || objeto.severity || objeto.severidade)
+    : detectarNivel(linha);
+  const data = objeto
+    ? analisarData(objeto.timestamp || objeto.time || objeto.datetime || objeto.data || objeto['@timestamp'])
+    : extrairData(linha);
+  const http = extrairHttp(linha, objeto);
+  return {
+    id: indice + 1,
+    linhaOriginal,
+    mensagem: limparMensagem(linha, objeto),
+    nivel,
+    data,
+    servico: extrairServico(linha, objeto),
+    categoria: classificarCategoria(linha, http),
+    http,
+    ip: extrairIp(linha)
+  };
+}
+
+function analisarLogs(texto, limite = 50000) {
+  const todas = String(texto || '').split(/\r?\n/);
+  const naoVazias = todas.filter((linha) => linha.trim());
+  const usadas = naoVazias.slice(0, limite);
+  return {
+    registros: usadas.map((linha, indice) => analisarLinha(linha, indice)),
+    totalLinhas: naoVazias.length,
+    truncado: naoVazias.length > limite
+  };
+}
+
+function contarPor(registros, campo) {
+  const mapa = new Map();
+  for (const registro of registros) {
+    const chave = registro[campo] ?? 'Não identificado';
+    mapa.set(chave, (mapa.get(chave) || 0) + 1);
+  }
+  return [...mapa.entries()]
+    .map(([nome, total]) => ({ nome: String(nome), total }))
+    .sort((a, b) => b.total - a.total || a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+
+function resumir(registros) {
+  const porNivel = Object.fromEntries(Object.keys(NIVEIS).map((nivel) => [nivel, 0]));
+  let primeiraData = null;
+  let ultimaData = null;
+  const ips = new Set();
+  const servicos = new Set();
+  for (const registro of registros) {
+    porNivel[registro.nivel] = (porNivel[registro.nivel] || 0) + 1;
+    if (registro.data) {
+      if (!primeiraData || registro.data < primeiraData) primeiraData = registro.data;
+      if (!ultimaData || registro.data > ultimaData) ultimaData = registro.data;
+    }
+    if (registro.ip) ips.add(registro.ip);
+    if (registro.servico !== 'Não identificado') servicos.add(registro.servico);
+  }
+  const problemas = porNivel.CRITICAL + porNivel.ERROR + porNivel.WARN;
+  return {
+    total: registros.length,
+    porNivel,
+    problemas,
+    taxaProblemas: registros.length ? (problemas / registros.length) * 100 : 0,
+    primeiraData,
+    ultimaData,
+    ipsUnicos: ips.size,
+    servicosUnicos: servicos.size,
+    categorias: contarPor(registros, 'categoria'),
+    servicos: contarPor(registros, 'servico'),
+    codigosHttp: contarPor(registros.filter((r) => r.http), 'http')
+  };
+}
+
+function normalizarMensagem(mensagem) {
+  return String(mensagem)
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '<e-mail>')
+    .replace(/\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/g, '<ip>')
+    .replace(/\b[0-9a-f]{8}-[0-9a-f-]{27,}\b/gi, '<id>')
+    .replace(/\b\d+(?:[.,]\d+)?\s*(ms|s|segundos?|minutos?|mb|gb|kb|%)\b/gi, '<valor>')
+    .replace(/\b\d{4,}\b/g, '<numero>')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function mensagensRepetidas(registros, limite = 8) {
+  const mapa = new Map();
+  for (const registro of registros) {
+    const chave = normalizarMensagem(registro.mensagem);
+    const atual = mapa.get(chave) || { mensagem: chave, total: 0, nivel: registro.nivel };
+    atual.total += 1;
+    if (NIVEIS[registro.nivel].peso > NIVEIS[atual.nivel].peso) atual.nivel = registro.nivel;
+    mapa.set(chave, atual);
+  }
+  return [...mapa.values()]
+    .sort((a, b) => b.total - a.total || NIVEIS[b.nivel].peso - NIVEIS[a.nivel].peso)
+    .slice(0, limite);
+}
+
+function agruparPorTempo(registros, maximoPontos = 24) {
+  const comData = registros.filter((r) => r.data).sort((a, b) => a.data - b.data);
+  if (!comData.length) return [];
+  const inicio = comData[0].data.getTime();
+  const fim = comData[comData.length - 1].data.getTime();
+  if (inicio === fim) {
+    return [{ inicio: new Date(inicio), total: comData.length, problemas: comData.filter((r) => NIVEIS[r.nivel].peso >= 3).length }];
+  }
+  const largura = Math.max(1000, Math.ceil((fim - inicio + 1) / maximoPontos));
+  const pontos = [];
+  for (let tempo = inicio; tempo <= fim; tempo += largura) {
+    pontos.push({ inicio: new Date(tempo), total: 0, problemas: 0 });
+  }
+  for (const registro of comData) {
+    const indice = Math.min(pontos.length - 1, Math.floor((registro.data.getTime() - inicio) / largura));
+    pontos[indice].total += 1;
+    if (NIVEIS[registro.nivel].peso >= 3) pontos[indice].problemas += 1;
+  }
+  return pontos;
+}
+
+function gerarInsights(registros, resumo) {
+  const insights = [];
+  if (!registros.length) return insights;
+  const categoriaPrincipal = resumo.categorias.find((item) => item.nome !== 'Outro') || resumo.categorias[0];
+  if (categoriaPrincipal) {
+    const percentual = ((categoriaPrincipal.total / resumo.total) * 100).toFixed(1).replace('.', ',');
+    insights.push(`A categoria mais frequente é ${categoriaPrincipal.nome}, com ${categoriaPrincipal.total} registro(s) (${percentual}% do total).`);
+    const regra = CATEGORIAS.find((item) => item.nome === categoriaPrincipal.nome);
+    if (regra) insights.push(`Próxima verificação sugerida: ${regra.acao}`);
+  }
+  insights.push(`${resumo.problemas} de ${resumo.total} registros são aviso, erro ou crítico (${resumo.taxaProblemas.toFixed(1).replace('.', ',')}%).`);
+  const primeiroProblema = registros
+    .filter((r) => r.data && NIVEIS[r.nivel].peso >= 3)
+    .sort((a, b) => a.data - b.data)[0];
+  if (primeiroProblema) {
+    insights.push(`O primeiro problema com horário identificado ocorreu em ${formatarData(primeiroProblema.data)}, no serviço ${primeiroProblema.servico}.`);
+  }
+  const repetida = mensagensRepetidas(registros, 1)[0];
+  if (repetida && repetida.total > 1) {
+    insights.push(`A mensagem padronizada mais repetida apareceu ${repetida.total} vezes: “${repetida.mensagem}”.`);
+  }
+  const semData = registros.filter((r) => !r.data).length;
+  if (semData) insights.push(`${semData} registro(s) não tinham data reconhecível e ficaram fora do gráfico de tempo.`);
+  return insights;
+}
+
+function filtrarRegistros(registros, filtros = {}) {
+  const busca = String(filtros.busca || '').trim().toLocaleLowerCase('pt-BR');
+  const filtrados = registros.filter((registro) => {
+    if (filtros.nivel && registro.nivel !== filtros.nivel) return false;
+    if (filtros.categoria && registro.categoria !== filtros.categoria) return false;
+    if (filtros.servico && registro.servico !== filtros.servico) return false;
+    if (filtros.soProblemas && NIVEIS[registro.nivel].peso < 3) return false;
+    if (busca && !registro.linhaOriginal.toLocaleLowerCase('pt-BR').includes(busca)) return false;
+    return true;
+  });
+  const ordenacao = filtros.ordenacao || 'original';
+  if (ordenacao === 'recentes') filtrados.sort((a, b) => (b.data?.getTime() || 0) - (a.data?.getTime() || 0) || b.id - a.id);
+  if (ordenacao === 'antigos') filtrados.sort((a, b) => (a.data?.getTime() || Number.MAX_SAFE_INTEGER) - (b.data?.getTime() || Number.MAX_SAFE_INTEGER) || a.id - b.id);
+  if (ordenacao === 'gravidade') filtrados.sort((a, b) => NIVEIS[b.nivel].peso - NIVEIS[a.nivel].peso || a.id - b.id);
+  return filtrados;
+}
+
+function mascararTexto(texto) {
+  return String(texto)
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '<e-mail mascarado>')
+    .replace(/\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/g, '<ip mascarado>');
+}
+
+function formatarData(data) {
+  if (!data) return 'Sem data';
+  return new Intl.DateTimeFormat('pt-BR', {
+    day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', second: '2-digit'
+  }).format(data);
+}
+
+function escaparCsv(valor) {
+  const texto = String(valor ?? '');
+  return /[;"\n\r]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto;
+}
+
+function gerarCsv(registros, mascarar = true) {
+  const cabecalho = ['linha', 'data_hora', 'nivel', 'categoria', 'servico', 'http', 'ip', 'mensagem'];
+  const linhas = registros.map((r) => [
+    r.id,
+    r.data ? r.data.toISOString() : '',
+    NIVEIS[r.nivel].rotulo,
+    r.categoria,
+    r.servico,
+    r.http || '',
+    mascarar && r.ip ? '<ip mascarado>' : (r.ip || ''),
+    mascarar ? mascararTexto(r.mensagem) : r.mensagem
+  ].map(escaparCsv).join(';'));
+  return [cabecalho.join(';'), ...linhas].join('\n');
+}
+
+function gerarRelatorio(registros, todos, mascarar = true) {
+  const resumo = resumir(registros);
+  const repetidas = mensagensRepetidas(registros);
+  const insights = gerarInsights(registros, resumo);
+  const tratar = (texto) => mascarar ? mascararTexto(texto) : String(texto);
+  const linhas = [
+    '# Relatório de análise de logs',
+    '',
+    `Gerado em ${formatarData(new Date())}.`,
+    '',
+    '## Resumo',
+    '',
+    `- Registros no relatório: ${resumo.total} de ${todos.length} analisados`,
+    `- Críticos: ${resumo.porNivel.CRITICAL}`,
+    `- Erros: ${resumo.porNivel.ERROR}`,
+    `- Avisos: ${resumo.porNivel.WARN}`,
+    `- Informações: ${resumo.porNivel.INFO}`,
+    `- Taxa de problemas: ${resumo.taxaProblemas.toFixed(1).replace('.', ',')}%`,
+    `- Período identificado: ${resumo.primeiraData ? `${formatarData(resumo.primeiraData)} a ${formatarData(resumo.ultimaData)}` : 'sem datas reconhecíveis'}`,
+    `- Serviços identificados: ${resumo.servicosUnicos}`,
+    `- IPs distintos: ${resumo.ipsUnicos}`,
+    '',
+    '## Leitura rápida',
+    '',
+    ...(insights.length ? insights.map((item) => `- ${tratar(item)}`) : ['- Sem registros para interpretar.']),
+    '',
+    '## Categorias',
+    '',
+    '| Categoria | Registros |',
+    '| --- | ---: |',
+    ...resumo.categorias.map((item) => `| ${item.nome} | ${item.total} |`),
+    '',
+    '## Mensagens mais repetidas',
+    '',
+    ...(repetidas.length ? repetidas.map((item) => `- **${item.total}x** (${NIVEIS[item.nivel].rotulo}) ${tratar(item.mensagem)}`) : ['- Nenhuma mensagem.']),
+    '',
+    '## Registros',
+    ''
+  ];
+  for (const registro of registros.slice(0, 500)) {
+    linhas.push(`- **${formatarData(registro.data)} · ${NIVEIS[registro.nivel].rotulo} · ${registro.categoria} · ${registro.servico}** — ${tratar(registro.mensagem)}`);
+  }
+  if (registros.length > 500) linhas.push('', `> O relatório mostra os primeiros 500 registros filtrados. Total filtrado: ${registros.length}.`);
+  linhas.push('', '---', '', 'Relatório gerado localmente pelo Analisador de Logs. A classificação organiza evidências e não substitui a investigação no sistema de origem.');
+  return linhas.join('\n');
+}
+
+const EXEMPLO_LOG = [
+  '2026-12-29 08:00:04 INFO [api] Serviço iniciado na porta 3000',
+  '2026-12-29 08:01:18 INFO [web] "GET /inicio HTTP/1.1" 200 192.168.0.25',
+  '2026-12-29 08:02:41 WARN [auth] Tentativa de login recusada para pessoa@exemplo.com',
+  '2026-12-29 08:03:02 WARN [auth] Tentativa de login recusada para outra@exemplo.com',
+  '2026-12-29 08:05:37 ERROR [api] Falha ao conectar no banco de dados: connection refused',
+  '2026-12-29 08:05:39 ERROR [api] Falha ao conectar no banco de dados: connection refused',
+  '2026-12-29 08:06:10 CRITICAL [worker] Sem espaço em disco para gravar arquivo temporário',
+  '2026-12-29 08:07:22 ERROR [web] "POST /pedidos HTTP/1.1" 503 10.0.0.18',
+  '2026-12-29 08:08:45 WARN [api] Timeout ao chamar serviço de pagamento após 5000 ms',
+  '2026-12-29 08:10:03 INFO [api] Conexão com o banco de dados restabelecida',
+  '2026-12-29 08:11:26 DEBUG [cache] Chave de sessão renovada',
+  '{"timestamp":"2026-12-29T08:12:00","level":"ERROR","service":"backup","message":"Permission denied ao gravar em /var/backups"}'
+].join('\n');
+
+/* Interface do navegador. */
+if (typeof document !== 'undefined') {
+  const $ = (id) => document.getElementById(id);
+  let todosRegistros = [];
+  let registrosFiltrados = [];
+  let quantidadeVisivel = 100;
+
+  const temaSalvo = localStorage.getItem('analisador-logs-tema');
+  if (temaSalvo === 'escuro' || (!temaSalvo && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+    document.body.classList.add('escuro');
+  }
+  atualizarBotaoTema();
+
+  function atualizarBotaoTema() {
+    $('botao-tema').textContent = document.body.classList.contains('escuro') ? 'Tema claro' : 'Tema escuro';
+  }
+
+  $('botao-tema').addEventListener('click', () => {
+    document.body.classList.toggle('escuro');
+    localStorage.setItem('analisador-logs-tema', document.body.classList.contains('escuro') ? 'escuro' : 'claro');
+    atualizarBotaoTema();
+    if (todosRegistros.length) desenharGraficoTempo();
+  });
+
+  function avisar(mensagem, erro = false) {
+    const aviso = $('aviso-entrada');
+    aviso.textContent = mensagem;
+    aviso.classList.toggle('erro', erro);
+  }
+
+  function analisarTexto(texto, origem) {
+    if (!String(texto).trim()) {
+      avisar('Cole um log, escolha um arquivo ou carregue o exemplo antes de analisar.', true);
+      return;
+    }
+    const resultado = analisarLogs(texto);
+    todosRegistros = resultado.registros;
+    quantidadeVisivel = 100;
+    preencherFiltros();
+    atualizarTudo();
+    $('estado-entrada').textContent = `${origem}: ${resultado.totalLinhas} linha(s) encontrada(s)`;
+    avisar(resultado.truncado
+      ? 'Análise concluída com as primeiras 50.000 linhas. O arquivo era maior que o limite de leitura.'
+      : `Análise concluída: ${todosRegistros.length} registro(s) classificado(s).`);
+    $('painel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  $('botao-analisar').addEventListener('click', () => analisarTexto($('texto-log').value, 'Texto colado'));
+  $('botao-exemplo').addEventListener('click', () => {
+    $('texto-log').value = EXEMPLO_LOG;
+    analisarTexto(EXEMPLO_LOG, 'Exemplo fictício');
+  });
+  $('botao-limpar').addEventListener('click', () => {
+    todosRegistros = [];
+    registrosFiltrados = [];
+    $('texto-log').value = '';
+    $('arquivo-log').value = '';
+    $('painel').classList.add('oculto');
+    $('explorador').classList.add('oculto');
+    $('exportacao').classList.add('oculto');
+    $('estado-entrada').textContent = 'Nenhum log analisado ainda';
+    avisar('Análise limpa. Nenhum dado ficou salvo no navegador.');
+  });
+
+  async function lerArquivo(arquivo) {
+    if (!arquivo) return;
+    if (arquivo.size > 5 * 1024 * 1024) {
+      avisar('Arquivo maior que 5 MB. Divida o log ou cole apenas o trecho do período investigado.', true);
+      return;
+    }
+    try {
+      const texto = await arquivo.text();
+      $('texto-log').value = texto.length > 200000 ? '' : texto;
+      analisarTexto(texto, arquivo.name);
+    } catch {
+      avisar('Não foi possível ler esse arquivo. Tente um .log, .txt ou .json em texto.', true);
+    }
+  }
+
+  $('arquivo-log').addEventListener('change', (evento) => lerArquivo(evento.target.files[0]));
+  const area = $('area-soltar');
+  for (const evento of ['dragenter', 'dragover']) {
+    area.addEventListener(evento, (e) => { e.preventDefault(); area.classList.add('arrastando'); });
+  }
+  for (const evento of ['dragleave', 'drop']) {
+    area.addEventListener(evento, (e) => { e.preventDefault(); area.classList.remove('arrastando'); });
+  }
+  area.addEventListener('drop', (evento) => lerArquivo(evento.dataTransfer.files[0]));
+
+  function preencherSelect(select, valores) {
+    const atual = select.value;
+    select.innerHTML = '<option value="">Todos</option>';
+    for (const valor of valores) {
+      const opcao = document.createElement('option');
+      opcao.value = valor;
+      opcao.textContent = valor;
+      select.append(opcao);
+    }
+    if (valores.includes(atual)) select.value = atual;
+  }
+
+  function preencherFiltros() {
+    preencherSelect($('filtro-categoria'), contarPor(todosRegistros, 'categoria').map((i) => i.nome));
+    preencherSelect($('filtro-servico'), contarPor(todosRegistros, 'servico').map((i) => i.nome));
+  }
+
+  function filtrosAtuais() {
+    return {
+      busca: $('filtro-busca').value,
+      nivel: $('filtro-nivel').value,
+      categoria: $('filtro-categoria').value,
+      servico: $('filtro-servico').value,
+      ordenacao: $('ordenacao').value,
+      soProblemas: $('filtro-problemas').checked
+    };
+  }
+
+  for (const id of ['filtro-busca', 'filtro-nivel', 'filtro-categoria', 'filtro-servico', 'ordenacao', 'filtro-problemas']) {
+    $(id).addEventListener('input', () => { quantidadeVisivel = 100; atualizarExplorador(); });
+    $(id).addEventListener('change', () => { quantidadeVisivel = 100; atualizarExplorador(); });
+  }
+
+  function atualizarTudo() {
+    const resumo = resumir(todosRegistros);
+    $('painel').classList.remove('oculto');
+    $('explorador').classList.remove('oculto');
+    $('exportacao').classList.remove('oculto');
+    $('periodo-log').textContent = resumo.primeiraData
+      ? `${formatarData(resumo.primeiraData)} até ${formatarData(resumo.ultimaData)}`
+      : 'Sem datas reconhecíveis';
+    desenharIndicadores(resumo);
+    desenharBarras($('grafico-niveis'), Object.entries(resumo.porNivel)
+      .filter(([, total]) => total > 0)
+      .map(([nivel, total]) => ({ nome: NIVEIS[nivel].rotulo, total })));
+    desenharBarras($('grafico-categorias'), resumo.categorias.slice(0, 8));
+    desenharBarras($('grafico-servicos'), resumo.servicos.slice(0, 8));
+    $('insights').innerHTML = gerarInsights(todosRegistros, resumo)
+      .map((item) => `<li>${escaparHtml(item)}</li>`).join('');
+    $('repetidas').innerHTML = mensagensRepetidas(todosRegistros)
+      .map((item) => `<li><span class="contagem">${item.total}x</span> <code>${escaparHtml(item.mensagem)}</code></li>`).join('')
+      || '<li>Nenhuma mensagem encontrada.</li>';
+    desenharGraficoTempo();
+    atualizarExplorador();
+  }
+
+  function desenharIndicadores(resumo) {
+    const itens = [
+      { valor: resumo.total, rotulo: 'registros analisados', classe: '' },
+      { valor: resumo.porNivel.CRITICAL, rotulo: 'críticos', classe: 'critico' },
+      { valor: resumo.porNivel.ERROR, rotulo: 'erros', classe: 'erro' },
+      { valor: resumo.porNivel.WARN, rotulo: 'avisos', classe: 'aviso-ind' },
+      { valor: `${resumo.taxaProblemas.toFixed(1).replace('.', ',')}%`, rotulo: 'são problemas', classe: '' },
+      { valor: resumo.servicosUnicos, rotulo: 'serviços identificados', classe: '' }
+    ];
+    $('indicadores').innerHTML = itens.map((item) =>
+      `<div class="indicador ${item.classe}"><strong>${item.valor}</strong><span>${item.rotulo}</span></div>`).join('');
+  }
+
+  function desenharBarras(container, itens) {
+    if (!itens.length) {
+      container.innerHTML = '<p class="legenda">Sem dados para mostrar.</p>';
+      return;
+    }
+    const maior = Math.max(...itens.map((item) => item.total), 1);
+    container.innerHTML = itens.map((item) => `
+      <div class="barra-linha">
+        <span class="barra-rotulo">${escaparHtml(item.nome)}</span>
+        <span class="barra-trilho"><span class="barra-preenchimento" style="display:block;width:${Math.max(3, (item.total / maior) * 100)}%"></span></span>
+        <span class="barra-valor">${item.total}</span>
+      </div>`).join('');
+  }
+
+  function desenharGraficoTempo() {
+    const canvas = $('grafico-tempo');
+    const pontos = agruparPorTempo(todosRegistros);
+    const contexto = canvas.getContext('2d');
+    const larguraCss = canvas.clientWidth || 600;
+    const alturaCss = 220;
+    const escala = window.devicePixelRatio || 1;
+    canvas.width = larguraCss * escala;
+    canvas.height = alturaCss * escala;
+    contexto.scale(escala, escala);
+    contexto.clearRect(0, 0, larguraCss, alturaCss);
+    const estilos = getComputedStyle(document.body);
+    const corTexto = estilos.getPropertyValue('--texto-suave').trim();
+    const corBorda = estilos.getPropertyValue('--borda').trim();
+    const corPrimaria = estilos.getPropertyValue('--primaria').trim();
+    const corErro = estilos.getPropertyValue('--erro').trim();
+    if (!pontos.length) {
+      contexto.fillStyle = corTexto;
+      contexto.font = '15px system-ui';
+      contexto.fillText('Sem datas reconhecíveis para montar o gráfico.', 12, 34);
+      $('legenda-tempo').textContent = 'Os demais resumos continuam disponíveis.';
+      return;
+    }
+    const margem = { esquerda: 38, direita: 12, topo: 14, baixo: 34 };
+    const largura = larguraCss - margem.esquerda - margem.direita;
+    const altura = alturaCss - margem.topo - margem.baixo;
+    const maior = Math.max(...pontos.map((p) => p.total), 1);
+    contexto.strokeStyle = corBorda;
+    contexto.fillStyle = corTexto;
+    contexto.font = '12px system-ui';
+    for (let i = 0; i <= 4; i += 1) {
+      const y = margem.topo + altura - (altura * i / 4);
+      contexto.beginPath();
+      contexto.moveTo(margem.esquerda, y);
+      contexto.lineTo(margem.esquerda + largura, y);
+      contexto.stroke();
+      contexto.fillText(String(Math.round(maior * i / 4)), 8, y + 4);
+    }
+    const passo = largura / pontos.length;
+    pontos.forEach((ponto, indice) => {
+      const x = margem.esquerda + indice * passo + 2;
+      const larguraBarra = Math.max(3, passo - 5);
+      const alturaTotal = (ponto.total / maior) * altura;
+      const alturaProblema = (ponto.problemas / maior) * altura;
+      contexto.fillStyle = corPrimaria;
+      contexto.globalAlpha = .38;
+      contexto.fillRect(x, margem.topo + altura - alturaTotal, larguraBarra, alturaTotal);
+      contexto.globalAlpha = 1;
+      contexto.fillStyle = corErro;
+      contexto.fillRect(x, margem.topo + altura - alturaProblema, larguraBarra, alturaProblema);
+    });
+    contexto.fillStyle = corTexto;
+    const formatoHora = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    contexto.fillText(formatoHora.format(pontos[0].inicio), margem.esquerda, alturaCss - 10);
+    const ultimo = formatoHora.format(pontos[pontos.length - 1].inicio);
+    contexto.fillText(ultimo, Math.max(margem.esquerda, larguraCss - margem.direita - contexto.measureText(ultimo).width), alturaCss - 10);
+    $('legenda-tempo').textContent = 'Barra clara: total de registros. Parte vermelha: avisos, erros e críticos no mesmo intervalo.';
+  }
+
+  window.addEventListener('resize', () => { if (todosRegistros.length) desenharGraficoTempo(); });
+
+  function atualizarExplorador() {
+    registrosFiltrados = filtrarRegistros(todosRegistros, filtrosAtuais());
+    $('contador-filtro').textContent = `${registrosFiltrados.length} de ${todosRegistros.length} registro(s)`;
+    const visiveis = registrosFiltrados.slice(0, quantidadeVisivel);
+    $('lista-registros').innerHTML = visiveis.length ? visiveis.map((registro) => `
+      <article class="registro ${registro.nivel}">
+        <div class="registro-topo">
+          <span class="etiqueta nivel-${registro.nivel}">${NIVEIS[registro.nivel].rotulo}</span>
+          <span class="etiqueta">${escaparHtml(registro.categoria)}</span>
+          <span class="etiqueta">${escaparHtml(registro.servico)}</span>
+          ${registro.http ? `<span class="etiqueta">HTTP ${registro.http}</span>` : ''}
+          <time>${formatarData(registro.data)}</time>
+        </div>
+        <p>${escaparHtml(registro.mensagem)}</p>
+        <details>
+          <summary>Ver linha original</summary>
+          <pre>${escaparHtml(registro.linhaOriginal)}</pre>
+        </details>
+      </article>`).join('')
+      : '<p class="legenda">Nenhum registro combina com os filtros atuais.</p>';
+    $('botao-mais').classList.toggle('oculto', registrosFiltrados.length <= quantidadeVisivel);
+  }
+
+  $('botao-mais').addEventListener('click', () => {
+    quantidadeVisivel += 100;
+    atualizarExplorador();
+  });
+
+  function escaparHtml(texto) {
+    return String(texto).replace(/[&<>"']/g, (caractere) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[caractere]));
+  }
+
+  function baixar(nome, conteudo, tipo) {
+    const url = URL.createObjectURL(new Blob([conteudo], { type: tipo }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = nome;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function avisarExportacao(mensagem) {
+    $('aviso-exportacao').textContent = mensagem;
+  }
+
+  $('exportar-md').addEventListener('click', () => {
+    baixar('relatorio-logs.md', gerarRelatorio(registrosFiltrados, todosRegistros, $('mascarar-dados').checked), 'text/markdown;charset=utf-8');
+    avisarExportacao('Relatório em Markdown baixado com os filtros atuais.');
+  });
+  $('exportar-csv').addEventListener('click', () => {
+    baixar('registros-logs.csv', `\uFEFF${gerarCsv(registrosFiltrados, $('mascarar-dados').checked)}`, 'text/csv;charset=utf-8');
+    avisarExportacao('CSV baixado com os registros filtrados.');
+  });
+  $('exportar-json').addEventListener('click', () => {
+    const mascarar = $('mascarar-dados').checked;
+    const dados = registrosFiltrados.map((r) => ({
+      linha: r.id,
+      dataHora: r.data ? r.data.toISOString() : null,
+      nivel: r.nivel,
+      categoria: r.categoria,
+      servico: r.servico,
+      http: r.http,
+      ip: mascarar && r.ip ? '<ip mascarado>' : r.ip,
+      mensagem: mascarar ? mascararTexto(r.mensagem) : r.mensagem
+    }));
+    baixar('registros-logs.json', JSON.stringify(dados, null, 2), 'application/json;charset=utf-8');
+    avisarExportacao('JSON baixado com os registros filtrados.');
+  });
+  $('copiar-resumo').addEventListener('click', async () => {
+    const resumo = resumir(registrosFiltrados);
+    const texto = `Análise de logs: ${resumo.total} registros, ${resumo.porNivel.CRITICAL} críticos, ${resumo.porNivel.ERROR} erros e ${resumo.porNivel.WARN} avisos. Categoria principal: ${resumo.categorias[0]?.nome || 'nenhuma'}.`;
+    try {
+      await navigator.clipboard.writeText(texto);
+      avisarExportacao('Resumo copiado.');
+    } catch {
+      avisarExportacao(texto);
+    }
+  });
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    NIVEIS, analisarLinha, analisarLogs, resumir, contarPor, normalizarMensagem,
+    mensagensRepetidas, agruparPorTempo, gerarInsights, filtrarRegistros,
+    mascararTexto, gerarCsv, gerarRelatorio, EXEMPLO_LOG
+  };
+}

@@ -1,0 +1,113 @@
+# Analisador de Logs
+
+![Analisador de Logs](assets/previa.svg)
+
+Ferramenta para transformar registros de servidor, aplicação ou rede em uma leitura organizada: o que falhou, quando aconteceu, quantas vezes se repetiu e onde vale olhar primeiro.
+
+A análise acontece inteiramente no navegador. O arquivo ou texto colado não é enviado para nenhum servidor.
+
+## Demonstração
+
+**[▶ Acessar o Analisador de Logs](https://isabellyyvitoria.github.io/logs/)**
+
+Repositório: [github.com/isabellyyvitoria/logs](https://github.com/isabellyyvitoria/logs)
+
+## O problema
+
+Durante um incidente, o log costuma ser a primeira fonte de evidência — e também uma das mais difíceis de ler sob pressão. Centenas de linhas misturam informação, aviso e erro; a mesma falha aparece repetida com IPs e horários diferentes; e encontrar o início do problema vira uma busca manual.
+
+Para quem está começando em infraestrutura ou suporte, falta uma etapa intermediária entre abrir o arquivo bruto e montar uma plataforma completa de observabilidade.
+
+## A solução
+
+O Analisador de Logs recebe um arquivo `.log`, `.txt` ou `.json`, ou um trecho colado, e organiza os registros automaticamente:
+
+- reconhece data e hora, nível de gravidade, serviço, código HTTP e endereço IP quando aparecem;
+- classifica cada registro em categorias como autenticação, rede, banco de dados, permissão, disco, tempo limite e HTTP;
+- resume críticos, erros, avisos, taxa de problemas, período e serviços identificados;
+- mostra volume ao longo do tempo, separando a parte que representa problemas;
+- agrupa mensagens repetidas, substituindo IPs, e-mails e números para revelar o padrão;
+- sugere a próxima verificação a partir da categoria mais frequente, sem afirmar uma causa que o log não comprova;
+- permite buscar e filtrar por nível, categoria, serviço e texto;
+- exporta relatório em Markdown, registros em CSV ou JSON e resumo para copiar;
+- mascara IPs e e-mails na exportação por padrão.
+
+## Como usar
+
+1. Arraste um arquivo de log, escolha pelo botão ou cole o conteúdo na caixa de texto.
+2. Clique em **Analisar logs** — ou em **Carregar exemplo** para conhecer a ferramenta com registros fictícios.
+3. Leia o resumo, os gráficos e a leitura rápida.
+4. Filtre os registros pelo nível, categoria, serviço ou termo procurado.
+5. Exporte o relatório com os filtros aplicados.
+
+Limites de leitura: arquivos de até 5 MB e análise das primeiras 50.000 linhas não vazias.
+
+## Formatos reconhecidos
+
+A leitura foi pensada para formatos comuns do dia a dia:
+
+```text
+2026-12-29 08:05:37 ERROR [api] Falha ao conectar no banco de dados
+29/12/2026 09:10:00 AVISO [auth] Tentativa de login recusada
+2026-12-29 08:07:22 ERROR [web] "POST /pedidos HTTP/1.1" 503 10.0.0.18
+{"timestamp":"2026-12-29T08:12:00","level":"ERROR","service":"backup","message":"Permission denied ao gravar"}
+```
+
+Linhas fora desses padrões não são descartadas: elas entram como “Sem nível” e continuam pesquisáveis.
+
+## Classificação e limites
+
+As categorias são definidas por regras e padrões conhecidos. Isso torna o resultado previsível e explicável, mas também impõe limites honestos:
+
+- um log com vocabulário muito próprio pode cair na categoria **Outro**;
+- a ferramenta organiza evidências e sugere onde verificar; ela não determina a causa raiz sem acesso ao sistema;
+- registros sem data reconhecível ficam fora do gráfico de tempo, mas entram nos demais resumos;
+- logs podem conter dados sensíveis. A análise é local e a exportação mascara IPs e e-mails por padrão, mas a decisão de compartilhar continua sendo de quem usa.
+
+## Tecnologias utilizadas
+
+| Tecnologia | Aplicação |
+| --- | --- |
+| HTML5 | Estrutura da interface |
+| CSS3 | Identidade visual, temas claro/escuro e responsividade |
+| JavaScript | Leitura dos registros, classificação, gráficos, filtros e exportação |
+| Git e GitHub | Controle de versão e organização do código |
+
+Sem frameworks e sem etapa de build: `index.html`, `style.css` e `script.js` separados, cada arquivo com sua responsabilidade.
+
+## Estrutura do projeto
+
+| Arquivo | Responsabilidade |
+| --- | --- |
+| `index.html` | Estrutura e conteúdo da interface |
+| `style.css` | Estilização, temas e adaptação ao celular |
+| `script.js` | Núcleo de análise e comportamento da interface |
+| `tests/logs.test.mjs` | Testes automatizados do núcleo de análise |
+| `assets/previa.svg` | Faixa de apresentação do projeto |
+| `README.md` | Documentação do projeto |
+
+## Testes
+
+Os testes automatizados foram executados com sucesso: **17 verificações aprovadas**, cobrindo leitura de data e nível, data brasileira, registro JSON, HTTP e IP, classificação por categoria, linha sem padrão, limite de linhas, resumo, mensagens repetidas, agrupamento por tempo, leitura rápida, filtros, ordenação, máscara de dados e exportação em CSV e Markdown.
+
+```bash
+node tests/logs.test.mjs
+```
+
+## Minha participação
+
+O projeto foi desenvolvido como parte de uma coleção independente de aplicações voltadas à prática de conhecimentos em tecnologia, conectando Redes de Computadores e infraestrutura a uma necessidade real de suporte: ler evidências com rapidez antes de decidir onde investigar.
+
+Ele complementa os outros projetos do portfólio — configurar a infraestrutura, diagnosticar a conectividade, atender chamados, monitorar serviços e, agora, interpretar os registros que esses sistemas produzem.
+
+## Desenvolvedora
+
+**Isabelly Santos**
+
+Técnica em Redes de Computadores e fundadora do TIABC Vagas, com interesse em infraestrutura, Segurança da Informação, Cloud Computing e Ciência de Dados.
+
+[LinkedIn](https://www.linkedin.com/in/isabellysvantos) · [GitHub](https://github.com/isabellyyvitoria)
+
+---
+
+Projeto independente desenvolvido por Isabelly Santos.
