@@ -540,6 +540,7 @@ if (typeof document !== 'undefined') {
   let origemAnalise = '';
   let filtroNivel = '';
   let filtroFonte = '';
+  let filtroCategoria = '';
 
 
   function avisar(mensagem, erro = false) {
@@ -557,6 +558,11 @@ if (typeof document !== 'undefined') {
     origemAnalise = origem;
     todosRegistros = resultado.registros;
     quantidadeVisivel = 100;
+    filtroNivel = '';
+    filtroFonte = '';
+    filtroCategoria = '';
+    $('filtro-busca').value = '';
+    $('filtro-periodo').value = '';
     atualizarTudo();
     avisar(opcoes.aviso || (resultado.truncado
       ? 'Análise concluída com as primeiras 50.000 linhas. O arquivo era maior que o limite de leitura.'
@@ -583,15 +589,29 @@ if (typeof document !== 'undefined') {
     todosRegistros = [];
     registrosFiltrados = [];
     origemAnalise = '';
+    filtroNivel = '';
+    filtroFonte = '';
+    filtroCategoria = '';
+    $('filtro-busca').value = '';
+    $('filtro-periodo').value = '';
     $('texto-log').value = '';
     limparArquivoSelecionado();
     $('painel').classList.add('oculto');
     $('explorador').classList.add('oculto');
     $('resumo-info').classList.add('oculto');
     $('exportacao').classList.add('oculto');
-    $('lateral-filtros').classList.add('oculto');
+    $('filtros-dinamicos').classList.add('oculto');
+    $('contexto-analise').textContent = 'Importe um arquivo ou cole registros para iniciar uma nova análise.';
+    $('estado-filtros').textContent = 'Sem filtros adicionais';
+    document.querySelectorAll('.exemplo-item').forEach((item) => item.classList.remove('ativo'));
     avisar(mensagem);
   }
+
+  document.querySelectorAll('.nav-item').forEach((item) => {
+    item.addEventListener('click', () => {
+      document.querySelectorAll('.nav-item').forEach((outro) => outro.classList.toggle('ativo', outro === item));
+    });
+  });
 
   $('botao-analisar').addEventListener('click', () => {
     limparArquivoSelecionado();
@@ -687,6 +707,7 @@ if (typeof document !== 'undefined') {
       busca: $('filtro-busca').value,
       nivel: filtroNivel,
       servico: filtroFonte,
+      categoria: filtroCategoria,
       periodoMinutos: Number($('filtro-periodo').value) || 0,
     };
   }
@@ -720,18 +741,31 @@ if (typeof document !== 'undefined') {
     quantidadeVisivel = 100;
     atualizarExplorador();
   });
+  $('lista-categorias').addEventListener('click', (evento) => {
+    const botao = evento.target.closest('[data-categoria]');
+    if (!botao) return;
+    filtroCategoria = filtroCategoria === botao.dataset.categoria ? '' : botao.dataset.categoria;
+    quantidadeVisivel = 100;
+    atualizarExplorador();
+  });
 
   function desenharContagens(resumo) {
     $('contagem-niveis').innerHTML = Object.entries(resumo.porNivel)
       .filter(([, total]) => total > 0)
       .map(([nivel, total]) => `
-        <button type="button" class="contagem-item" data-nivel="${nivel}" title="Filtrar por ${NIVEIS[nivel].rotulo}">
-          <span class="nivel nivel-${nivel}">${NIVEIS[nivel].rotulo}</span>
+        <button type="button" class="contagem-item${filtroNivel === nivel ? ' ativo' : ''}" data-nivel="${nivel}" aria-pressed="${filtroNivel === nivel}" title="Filtrar por ${NIVEIS[nivel].rotulo}">
+          <span class="contagem-nome">${NIVEIS[nivel].rotulo}</span>
           <span class="contagem-total">${total}</span>
         </button>`).join('');
     $('lista-fontes').innerHTML = resumo.servicos.slice(0, 6)
       .map((item) => `
-        <button type="button" class="contagem-item" data-fonte="${escaparHtml(item.nome)}" title="Filtrar pela fonte ${escaparHtml(item.nome)}">
+        <button type="button" class="contagem-item${filtroFonte === item.nome ? ' ativo' : ''}" data-fonte="${escaparHtml(item.nome)}" aria-pressed="${filtroFonte === item.nome}" title="Filtrar pela fonte ${escaparHtml(item.nome)}">
+          <span class="contagem-nome">${escaparHtml(item.nome)}</span>
+          <span class="contagem-total">${item.total}</span>
+        </button>`).join('');
+    $('lista-categorias').innerHTML = resumo.categorias.slice(0, 6)
+      .map((item) => `
+        <button type="button" class="contagem-item${filtroCategoria === item.nome ? ' ativo' : ''}" data-categoria="${escaparHtml(item.nome)}" aria-pressed="${filtroCategoria === item.nome}" title="Filtrar pela categoria ${escaparHtml(item.nome)}">
           <span class="contagem-nome">${escaparHtml(item.nome)}</span>
           <span class="contagem-total">${item.total}</span>
         </button>`).join('');
@@ -742,10 +776,64 @@ if (typeof document !== 'undefined') {
     desenharContagens(resumir(todosRegistros));
     $('explorador').classList.remove('oculto');
     $('exportacao').classList.remove('oculto');
-    $('lateral-filtros').classList.remove('oculto');
+    $('filtros-dinamicos').classList.remove('oculto');
     $('resumo-info').classList.remove('oculto');
     desenharGraficoTempo();
     atualizarExplorador();
+  }
+
+  function formatarPercentual(valor) {
+    return `${valor.toFixed(1).replace('.', ',')}%`;
+  }
+
+  function desenharDistribuicao(elemento, itens, total, classeBarra = () => '') {
+    if (!itens.length || !total) {
+      elemento.innerHTML = '<p class="distribution-empty">Sem registros nesta seleção.</p>';
+      return;
+    }
+    const maior = Math.max(...itens.map((item) => item.total), 1);
+    elemento.innerHTML = itens.map((item) => `
+      <div class="distribution-row">
+        <span class="distribution-label">${escaparHtml(item.rotulo || item.nome)}</span>
+        <span class="distribution-track" aria-hidden="true"><span class="distribution-bar ${classeBarra(item)}" style="width:${Math.max(3, (item.total / maior) * 100)}%"></span></span>
+        <span class="distribution-value">${item.total}<small>${formatarPercentual((item.total / total) * 100)}</small></span>
+      </div>`).join('');
+  }
+
+  function atualizarIndicadores(resumo) {
+    const errosCriticos = resumo.porNivel.ERROR + resumo.porNivel.CRITICAL;
+    $('kpi-total').textContent = resumo.total.toLocaleString('pt-BR');
+    $('kpi-total-detalhe').textContent = `de ${todosRegistros.length.toLocaleString('pt-BR')} registros analisados`;
+    $('kpi-erros').textContent = errosCriticos.toLocaleString('pt-BR');
+    $('kpi-erros-detalhe').textContent = `${resumo.porNivel.CRITICAL} crítico(s) · ${resumo.porNivel.ERROR} erro(s)`;
+    $('kpi-alertas').textContent = resumo.porNivel.WARN.toLocaleString('pt-BR');
+    $('kpi-taxa').textContent = formatarPercentual(resumo.taxaProblemas);
+    $('kpi-taxa-detalhe').textContent = `${resumo.problemas} de ${resumo.total} registros`;
+
+    const niveis = Object.entries(resumo.porNivel)
+      .filter(([, total]) => total > 0)
+      .sort((a, b) => NIVEIS[b[0]].peso - NIVEIS[a[0]].peso)
+      .map(([nivel, total]) => ({ nome: nivel, rotulo: NIVEIS[nivel].rotulo, total }));
+    desenharDistribuicao($('distribuicao-niveis'), niveis, resumo.total, (item) => `bar-${item.nome}`);
+    desenharDistribuicao($('distribuicao-categorias'), resumo.categorias.slice(0, 6), resumo.total);
+    desenharDistribuicao($('distribuicao-fontes'), resumo.servicos.slice(0, 6), resumo.total);
+
+    const insights = gerarInsights(registrosFiltrados, resumo);
+    $('lista-insights').innerHTML = insights.length
+      ? `<ul class="insights-list">${insights.map((item) => `<li>${escaparHtml(item)}</li>`).join('')}</ul>`
+      : '<p class="distribution-empty">Nenhum registro combina com os filtros atuais.</p>';
+  }
+
+  function descreverFiltros() {
+    const partes = [];
+    const busca = $('filtro-busca').value.trim();
+    const periodo = $('filtro-periodo').selectedOptions[0]?.textContent;
+    if (busca) partes.push(`busca “${busca}”`);
+    if ($('filtro-periodo').value) partes.push(periodo.toLocaleLowerCase('pt-BR'));
+    if (filtroNivel) partes.push(NIVEIS[filtroNivel].rotulo.toLocaleLowerCase('pt-BR'));
+    if (filtroFonte) partes.push(`fonte ${filtroFonte}`);
+    if (filtroCategoria) partes.push(filtroCategoria.toLocaleLowerCase('pt-BR'));
+    return partes.length ? `Filtrando por ${partes.join(' · ')}` : 'Sem filtros adicionais';
   }
 
   function desenharGraficoTempo() {
@@ -753,7 +841,7 @@ if (typeof document !== 'undefined') {
     const pontos = agruparPorTempo(filtrarRegistros(todosRegistros, { periodoMinutos: Number($('filtro-periodo').value) || 0 }), 18);
     const contexto = canvas.getContext('2d');
     const larguraCss = canvas.clientWidth || 600;
-    const alturaCss = larguraCss < 520 ? 118 : 150;
+    const alturaCss = larguraCss < 520 ? 190 : 246;
     const escala = window.devicePixelRatio || 1;
     canvas.width = larguraCss * escala;
     canvas.height = alturaCss * escala;
@@ -767,8 +855,9 @@ if (typeof document !== 'undefined') {
     const corPrimaria = estilos.getPropertyValue('--primaria').trim();
     const corErro = estilos.getPropertyValue('--erro').trim();
     if (!pontos.length) {
+      $('resumo-pico').textContent = 'Sem datas reconhecíveis';
       contexto.fillStyle = corSuave;
-      contexto.font = '16px system-ui';
+      contexto.font = '14px Inter, system-ui, sans-serif';
       contexto.fillText('Sem datas reconhecíveis para montar o gráfico.', 14, 38);
       return;
     }
@@ -779,11 +868,12 @@ if (typeof document !== 'undefined') {
     const base = margem.topo + altura;
     const maior = Math.max(...pontos.map((p) => p.total), 1);
     const pico = encontrarPico(pontos);
-    const totalGrafico = pontos.reduce((soma, p) => soma + p.total, 0);
-    const problemasGrafico = pontos.reduce((soma, p) => soma + p.problemas, 0);
+    $('resumo-pico').textContent = pico
+      ? `Pico de ${pico.total} registro(s) às ${new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(pico.inicio)}`
+      : '';
 
     // eixo de volume: grade horizontal, valores à esquerda e título do eixo
-    contexto.font = '11px system-ui';
+    contexto.font = '11px Inter, system-ui, sans-serif';
     contexto.fillStyle = corSuave;
     for (let i = 0; i <= 4; i += 1) {
       const valor = Math.round(maior * i / 4);
@@ -875,25 +965,29 @@ if (typeof document !== 'undefined') {
     const visiveis = registrosFiltrados.slice(0, quantidadeVisivel);
     $('lista-registros').innerHTML = visiveis.length ? `
       <table class="tabela-registros">
-        <thead><tr><th>Hora</th><th>Fonte</th><th>Mensagem</th></tr></thead>
+        <thead><tr><th>Data e hora</th><th>Fonte</th><th>Categoria</th><th>Mensagem</th></tr></thead>
         <tbody>${visiveis.map((registro) => `
           <tr>
-            <td class="hora" >${formatarData(registro.data)}</td>
-            <td class="fonte">${escaparHtml(registro.servico)}</td>
-            <td class="mensagem" ><span class="nivel nivel-${registro.nivel}">${NIVEIS[registro.nivel].rotulo}</span> ${escaparHtml(registro.mensagem)}
-            </td>
+            <td class="hora" data-rotulo="Data e hora">${formatarData(registro.data)}</td>
+            <td class="fonte" data-rotulo="Fonte">${escaparHtml(registro.servico)}</td>
+            <td class="categoria" data-rotulo="Categoria">${escaparHtml(registro.categoria)}</td>
+            <td class="mensagem" data-rotulo="Mensagem"><span class="nivel nivel-${registro.nivel}">${NIVEIS[registro.nivel].rotulo}</span>${escaparHtml(registro.mensagem)}</td>
           </tr>`).join('')}
         </tbody>
       </table>`
       : '<p class="nota">Nenhum registro combina com os filtros atuais.</p>';
+
     const resumo = resumir(registrosFiltrados);
-    const pico = encontrarPico(agruparPorTempo(registrosFiltrados, 18));
-    $('resumo-info').innerHTML = [
-      ['Registros', resumo.total],
-      ['Problemas', resumo.problemas],
-      ['Fonte principal', resumo.servicos[0]?.nome || '—'],
-      ['Pico', pico ? `${pico.total} às ${new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(pico.inicio)}` : '—']
-    ].map(([rotulo, valor]) => `<span><small>${rotulo}</small><strong>${escaparHtml(String(valor))}</strong></span>`).join('');
+    atualizarIndicadores(resumo);
+    desenharContagens(resumir(todosRegistros));
+    $('contagem-registros').textContent = `${registrosFiltrados.length.toLocaleString('pt-BR')} de ${todosRegistros.length.toLocaleString('pt-BR')} registros`;
+    $('estado-filtros').textContent = descreverFiltros();
+    const periodo = resumo.primeiraData
+      ? ` · ${formatarData(resumo.primeiraData)} a ${formatarData(resumo.ultimaData)}`
+      : '';
+    $('contexto-analise').textContent = origemAnalise
+      ? `${origemAnalise} · ${todosRegistros.length.toLocaleString('pt-BR')} registros analisados localmente${periodo}`
+      : 'Importe um arquivo ou cole registros para iniciar uma nova análise.';
     $('botao-mais').classList.toggle('oculto', registrosFiltrados.length <= quantidadeVisivel);
   }
 
@@ -902,7 +996,7 @@ if (typeof document !== 'undefined') {
     if (!botao) return;
     const dados = { vendas: EXEMPLO_VENDAS, servicos: EXEMPLO_SERVICOS, erros: EXEMPLO_LOG }[botao.dataset.exemplo];
     document.querySelectorAll('.exemplo-item').forEach((item) => item.classList.toggle('ativo', item === botao));
-    filtroNivel = ''; filtroFonte = ''; $('filtro-busca').value = '';
+    filtroNivel = ''; filtroFonte = ''; filtroCategoria = ''; $('filtro-busca').value = ''; $('filtro-periodo').value = '';
     limparArquivoSelecionado();
     $('texto-log').value = dados;
     analisarTexto(dados, 'Exemplo fictício', { aviso: '' });

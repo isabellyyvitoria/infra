@@ -20,12 +20,13 @@ Para quem está começando em infraestrutura ou suporte, falta uma etapa interme
 
 ## A solução
 
-O Analisador de Logs oferece duas formas claras de entrada — enviar um arquivo ou colar um trecho — e organiza os registros automaticamente:
+O Analisador de Logs apresenta a análise em um dashboard escuro de infraestrutura, com navegação lateral, indicadores, gráficos, filtros e tabela de registros. A entrada pode ser feita por arquivo ou texto colado, e a organização acontece automaticamente:
 
 - reconhece data e hora, nível de gravidade, serviço, código HTTP e endereço IP quando aparecem;
 - classifica cada registro em categorias como autenticação, rede, banco de dados, permissão, disco, tempo limite e HTTP;
 - resume críticos, erros, avisos, taxa de problemas, período e serviços identificados;
-- mostra gráficos de volume ao longo do tempo, níveis, categorias e fontes, com contagens, percentuais, legenda e pico identificado;
+- mostra cards de total, erros e críticos, alertas e taxa de problemas;
+- mostra gráficos de volume ao longo do tempo e distribuições por gravidade, categoria e fonte, com contagens, percentuais e pico identificado;
 - agrupa mensagens repetidas, substituindo IPs, e-mails e números para revelar o padrão;
 - sugere a próxima verificação a partir da categoria mais frequente, sem afirmar uma causa que o log não comprova;
 - permite buscar e filtrar por nível, categoria, serviço e texto;
@@ -34,9 +35,9 @@ O Analisador de Logs oferece duas formas claras de entrada — enviar um arquivo
 
 ## Como usar
 
-1. Ao abrir, confira os gráficos com o exemplo fictício carregado e identificado automaticamente.
-2. Escolha uma opção: arraste o arquivo para a caixa, toque em **Selecionar arquivo** ou cole o texto. Depois da seleção, a página mostra nome, formato e tamanho do arquivo, com opções para trocar ou remover. Arquivos `.log` são registros de sistema, `.txt` é texto comum e `.json` traz registros organizados em campos.
-3. Leia o resumo, os gráficos e a leitura rápida.
+1. Ao abrir, confira o dashboard com o exemplo fictício carregado e identificado automaticamente. Também é possível trocar entre os exemplos de vendas, serviços e erros e incidentes.
+2. Escolha uma opção: arraste o arquivo para a caixa, toque em **Selecionar arquivo** ou cole o texto. Depois da seleção, a página mostra o nome do arquivo e permite removê-lo ou selecionar outro. Arquivos `.log` são registros de sistema, `.txt` é texto comum e `.json` traz registros organizados em campos.
+3. Leia os indicadores, os gráficos e a leitura rápida.
 4. Filtre os registros pelo nível, categoria, serviço ou termo procurado.
 5. Exporte o relatório com os filtros aplicados.
 
@@ -69,7 +70,7 @@ As categorias são definidas por regras e padrões conhecidos. Isso torna o resu
 | Tecnologia | Aplicação |
 | --- | --- |
 | HTML5 | Estrutura da interface |
-| CSS3 | Identidade visual, temas claro/escuro e responsividade |
+| CSS3 | Dashboard escuro, identidade visual própria e responsividade |
 | JavaScript | Leitura dos registros, classificação, gráficos, filtros e exportação |
 | Git e GitHub | Controle de versão e organização do código |
 
@@ -80,7 +81,7 @@ Sem frameworks e sem etapa de build: `index.html`, `style.css` e `script.js` sep
 | Arquivo | Responsabilidade |
 | --- | --- |
 | `index.html` | Estrutura e conteúdo da interface |
-| `style.css` | Estilização, temas e adaptação ao celular |
+| `style.css` | Dashboard escuro e adaptação ao celular |
 | `script.js` | Núcleo de análise e comportamento da interface |
 | `tests/logs.test.mjs` | Testes automatizados do núcleo de análise |
 | `assets/previa.svg` | Faixa de apresentação do projeto |
@@ -88,7 +89,7 @@ Sem frameworks e sem etapa de build: `index.html`, `style.css` e `script.js` sep
 
 ## Testes
 
-Os testes automatizados foram executados com sucesso: **20 verificações aprovadas**, cobrindo leitura de data e nível, data brasileira, registro JSON, HTTP e IP, classificação por categoria, linha sem padrão, limite de linhas, resumo, mensagens repetidas, agrupamento por tempo e identificação do pico, leitura rápida, filtros, ordenação, máscara de dados, exportação em CSV e Markdown e validação simples de arquivo, formato e tamanho.
+Os testes automatizados foram executados com sucesso: **21 verificações aprovadas**, cobrindo leitura de data e nível, data brasileira, registro JSON, HTTP e IP, classificação por categoria, linha sem padrão, limite de linhas, resumo, mensagens repetidas, agrupamento por tempo e identificação do pico, leitura rápida, filtros, ordenação, máscara de dados, exportação em CSV e Markdown e validação simples de arquivo, formato e tamanho e filtro por período relativo ao registro mais recente.
 
 ```bash
 node tests/logs.test.mjs

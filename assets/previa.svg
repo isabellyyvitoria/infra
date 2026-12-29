@@ -1,22 +1,43 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-label="Analisador de Logs">
-  <rect width="1200" height="360" fill="#d8d8d2"/>
-  <rect x="0" y="0" width="1200" height="46" fill="#2f3a45"/>
-  <text x="36" y="31" font-family="Tahoma, Verdana, Arial, sans-serif" font-size="22" font-weight="bold" fill="#ffffff">Analisador de Logs</text>
-  <rect x="36" y="70" width="1128" height="252" fill="#ffffff" stroke="#9aa0a6"/>
-  <text x="64" y="112" font-family="Tahoma, Verdana, Arial, sans-serif" font-size="24" fill="#1c1c1c">Transformando registros técnicos em informações mais claras</text>
-  <text x="64" y="146" font-family="Tahoma, Verdana, Arial, sans-serif" font-size="24" fill="#1c1c1c">para quem precisa investigar.</text>
-  <g font-family="Consolas, monospace" font-size="20">
-    <rect x="64" y="176" width="1072" height="38" fill="#e9edf1" stroke="#c9ccd1"/>
-    <text x="80" y="202" fill="#1c1c1c" font-family="Tahoma, Verdana, Arial, sans-serif" font-weight="bold">Data e hora</text>
-    <text x="330" y="202" fill="#1c1c1c" font-family="Tahoma, Verdana, Arial, sans-serif" font-weight="bold">Nível</text>
-    <text x="500" y="202" fill="#1c1c1c" font-family="Tahoma, Verdana, Arial, sans-serif" font-weight="bold">Mensagem</text>
-    <rect x="64" y="214" width="1072" height="38" fill="#ffffff" stroke="#c9ccd1"/>
-    <text x="80" y="240" fill="#555555">29/12/2026 08:05</text>
-    <text x="330" y="240" fill="#b00020" font-weight="bold">Erro</text>
-    <text x="500" y="240" fill="#1c1c1c">Falha ao conectar no banco de dados</text>
-    <rect x="64" y="252" width="1072" height="38" fill="#f4f6f8" stroke="#c9ccd1"/>
-    <text x="80" y="278" fill="#555555">29/12/2026 08:06</text>
-    <text x="330" y="278" fill="#8f1d2c" font-weight="bold">Crítico</text>
-    <text x="500" y="278" fill="#1c1c1c">Sem espaço em disco para gravar arquivo</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="520" viewBox="0 0 1200 520" role="img" aria-label="Dashboard do Analisador de Logs">
+  <rect width="1200" height="520" fill="#090b10"/>
+  <rect x="0" y="0" width="238" height="520" fill="#0d1017"/>
+  <rect x="237" y="0" width="1" height="520" fill="#232b3a"/>
+  <rect x="28" y="28" width="42" height="42" rx="12" fill="#f2a33c"/>
+  <path d="M40 58V47m9 11V39m9 19V50" stroke="#171006" stroke-width="4" stroke-linecap="round"/>
+  <text x="84" y="47" font-family="Inter, Arial, sans-serif" font-size="17" font-weight="700" fill="#f3f5f9">Analisador</text>
+  <text x="84" y="68" font-family="Inter, Arial, sans-serif" font-size="13" fill="#9aa5b8">de Logs</text>
+  <g font-family="Inter, Arial, sans-serif" font-size="15" fill="#9aa5b8">
+    <rect x="22" y="112" width="194" height="42" rx="10" fill="rgba(242,163,60,.13)"/>
+    <text x="42" y="139" fill="#ffd28a" font-weight="700">Visão geral</text>
+    <text x="42" y="183">Registros</text>
+    <text x="42" y="225">Importar logs</text>
+    <text x="42" y="267">Exportar</text>
+  </g>
+  <text x="282" y="58" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="800" letter-spacing="2" fill="#f2a33c">MONITORAMENTO E ANÁLISE</text>
+  <text x="282" y="102" font-family="Inter, Arial, sans-serif" font-size="38" font-weight="750" fill="#f3f5f9">Visão geral dos registros</text>
+  <g font-family="Inter, Arial, sans-serif">
+    <rect x="282" y="138" width="190" height="118" rx="16" fill="#141923" stroke="#232b3a"/>
+    <rect x="492" y="138" width="190" height="118" rx="16" fill="#141923" stroke="#232b3a"/>
+    <rect x="702" y="138" width="190" height="118" rx="16" fill="#141923" stroke="#232b3a"/>
+    <rect x="912" y="138" width="230" height="118" rx="16" fill="#141923" stroke="#232b3a"/>
+    <text x="304" y="170" font-size="14" fill="#9aa5b8">Total de registros</text>
+    <text x="514" y="170" font-size="14" fill="#9aa5b8">Erros e críticos</text>
+    <text x="724" y="170" font-size="14" fill="#9aa5b8">Alertas</text>
+    <text x="934" y="170" font-size="14" fill="#9aa5b8">Taxa de problemas</text>
+    <text x="304" y="222" font-size="38" font-weight="750" fill="#f3f5f9">36</text>
+    <text x="514" y="222" font-size="38" font-weight="750" fill="#fb7185">10</text>
+    <text x="724" y="222" font-size="38" font-weight="750" fill="#fbbf24">8</text>
+    <text x="934" y="222" font-size="38" font-weight="750" fill="#f3f5f9">52,8%</text>
+  </g>
+  <rect x="282" y="282" width="560" height="190" rx="16" fill="#12161f" stroke="#232b3a"/>
+  <rect x="862" y="282" width="280" height="190" rx="16" fill="#12161f" stroke="#232b3a"/>
+  <text x="306" y="318" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#f3f5f9">Registros ao longo do tempo</text>
+  <path d="M306 438 L370 402 L430 414 L490 352 L550 366 L610 326 L670 382 L730 344 L818 372 L818 444 L306 444 Z" fill="rgba(242,163,60,.18)"/>
+  <polyline points="306,438 370,402 430,414 490,352 550,366 610,326 670,382 730,344 818,372" fill="none" stroke="#f2a33c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="886" y="318" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#f3f5f9">Por gravidade</text>
+  <g font-family="Inter, Arial, sans-serif" font-size="14" fill="#9aa5b8">
+    <text x="886" y="356">Crítico</text><rect x="966" y="344" width="92" height="9" rx="5" fill="#252d3e"/><rect x="966" y="344" width="18" height="9" rx="5" fill="#f43f5e"/>
+    <text x="886" y="392">Erro</text><rect x="966" y="380" width="92" height="9" rx="5" fill="#252d3e"/><rect x="966" y="380" width="76" height="9" rx="5" fill="#fb7185"/>
+    <text x="886" y="428">Aviso</text><rect x="966" y="416" width="92" height="9" rx="5" fill="#252d3e"/><rect x="966" y="416" width="68" height="9" rx="5" fill="#fbbf24"/>
   </g>
 </svg>
