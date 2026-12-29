@@ -726,6 +726,17 @@ if (typeof document !== 'undefined') {
     atualizarExplorador();
   });
 
+  // no celular, exemplos e filtros ficam recolhidos até a pessoa pedir
+  const painelFiltros = $('painel-filtros');
+  const botaoFiltros = $('botao-filtros');
+  function definirFiltrosAbertos(aberto) {
+    painelFiltros.classList.toggle('aberto', aberto);
+    botaoFiltros.setAttribute('aria-expanded', String(aberto));
+  }
+  botaoFiltros.addEventListener('click', () => {
+    definirFiltrosAbertos(!painelFiltros.classList.contains('aberto'));
+  });
+
   // contagens da lateral: tocar num nível ou fonte aplica o filtro correspondente
   $('contagem-niveis').addEventListener('click', (evento) => {
     const botao = evento.target.closest('[data-nivel]');
@@ -841,7 +852,7 @@ if (typeof document !== 'undefined') {
     const pontos = agruparPorTempo(filtrarRegistros(todosRegistros, { periodoMinutos: Number($('filtro-periodo').value) || 0 }), 18);
     const contexto = canvas.getContext('2d');
     const larguraCss = canvas.clientWidth || 600;
-    const alturaCss = larguraCss < 520 ? 190 : 246;
+    const alturaCss = larguraCss < 520 ? 212 : 246;
     const escala = window.devicePixelRatio || 1;
     canvas.width = larguraCss * escala;
     canvas.height = alturaCss * escala;
@@ -873,7 +884,7 @@ if (typeof document !== 'undefined') {
       : '';
 
     // eixo de volume: grade horizontal, valores à esquerda e título do eixo
-    contexto.font = '11px Inter, system-ui, sans-serif';
+    contexto.font = `${larguraCss < 520 ? 12 : 11}px Inter, system-ui, sans-serif`;
     contexto.fillStyle = corSuave;
     for (let i = 0; i <= 4; i += 1) {
       const valor = Math.round(maior * i / 4);
@@ -958,7 +969,11 @@ if (typeof document !== 'undefined') {
 
   }
 
-  window.addEventListener('resize', () => { if (todosRegistros.length) desenharGraficoTempo(); });
+  let temporizadorRedimensionar;
+  window.addEventListener('resize', () => {
+    clearTimeout(temporizadorRedimensionar);
+    temporizadorRedimensionar = setTimeout(() => { if (todosRegistros.length) desenharGraficoTempo(); }, 120);
+  });
 
   function atualizarExplorador() {
     registrosFiltrados = filtrarRegistros(todosRegistros, filtrosAtuais());
@@ -1000,6 +1015,7 @@ if (typeof document !== 'undefined') {
     limparArquivoSelecionado();
     $('texto-log').value = dados;
     analisarTexto(dados, 'Exemplo fictício', { aviso: '' });
+    if (window.matchMedia('(max-width: 980px)').matches) definirFiltrosAbertos(false);
   });
 
   $('botao-mais').addEventListener('click', () => {

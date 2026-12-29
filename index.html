@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Analisador de Logs: dashboard local para investigar registros de infraestrutura e suporte.">
   <title>Analisador de Logs</title>
-  <link rel="stylesheet" href="style.css?v=13">
+  <link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
   <div class="app-shell">
@@ -40,6 +40,13 @@
         </a>
       </nav>
 
+      <button id="botao-filtros" class="button button-secondary botao-filtros" type="button" aria-expanded="false" aria-controls="painel-filtros">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+        Exemplos e filtros
+        <span class="botao-filtros-seta" aria-hidden="true">▾</span>
+      </button>
+
+      <div id="painel-filtros" class="painel-filtros">
       <section class="side-section" aria-labelledby="titulo-exemplos">
         <p class="side-label" id="titulo-exemplos">Conjuntos de exemplo</p>
         <div class="contagem-lista" id="lista-exemplos">
@@ -62,6 +69,7 @@
           <p class="side-label" id="titulo-categoria">Categoria</p>
           <div id="lista-categorias" class="contagem-lista"></div>
         </section>
+      </div>
       </div>
 
       <div class="sidebar-foot">
@@ -256,6 +264,6 @@
       </footer>
     </main>
   </div>
-  <script src="script.js?v=13"></script>
+  <script src="script.js?v=14"></script>
 </body>
 </html>
