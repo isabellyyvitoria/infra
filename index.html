@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Analisador de logs no navegador: importe ou cole registros, classifique erros, filtre e exporte um relatório. Nenhum dado sai do seu aparelho.">
   <title>Analisador de Logs</title>
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
   <div class="barra-topo">
@@ -22,8 +22,10 @@
       <p class="estado-linha">Situação: <span id="estado-entrada">nenhum log analisado ainda</span></p>
 
       <div id="area-soltar" class="area-soltar">
-        <label for="arquivo-log"><strong>Arquivo (.log, .txt ou .json):</strong></label><br>
-        <input id="arquivo-log" type="file" accept=".log,.txt,.json,text/plain,application/json">
+        <p class="rotulo-arquivo"><strong>Arquivo (.log, .txt ou .json):</strong></p>
+        <label class="botao-arquivo" for="arquivo-log">Escolher arquivo</label>
+        <input id="arquivo-log" class="arquivo-oculto" type="file" accept=".log,.txt,.json,text/plain,application/json">
+        <p id="nome-arquivo" class="nome-arquivo">Nenhum arquivo selecionado</p>
         <span class="nota">Você também pode arrastar o arquivo para esta caixa. Limite: 5 MB e 50.000 linhas.</span>
       </div>
 
@@ -152,6 +154,6 @@
     </p>
   </div>
 
-  <script src="script.js?v=3"></script>
+  <script src="script.js?v=4"></script>
 </body>
 </html>

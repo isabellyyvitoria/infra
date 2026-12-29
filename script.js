@@ -467,6 +467,7 @@ if (typeof document !== 'undefined') {
     registrosFiltrados = [];
     $('texto-log').value = '';
     $('arquivo-log').value = '';
+    $('nome-arquivo').textContent = 'Nenhum arquivo selecionado';
     $('painel').classList.add('oculto');
     $('explorador').classList.add('oculto');
     $('exportacao').classList.add('oculto');
@@ -489,7 +490,7 @@ if (typeof document !== 'undefined') {
     }
   }
 
-  $('arquivo-log').addEventListener('change', (evento) => lerArquivo(evento.target.files[0]));
+  $('arquivo-log').addEventListener('change', (evento) => { const arquivo = evento.target.files[0]; $('nome-arquivo').textContent = arquivo ? arquivo.name : 'Nenhum arquivo selecionado'; lerArquivo(arquivo); });
   const area = $('area-soltar');
   for (const evento of ['dragenter', 'dragover']) {
     area.addEventListener(evento, (e) => { e.preventDefault(); area.classList.add('arrastando'); });
