@@ -548,38 +548,42 @@ if (typeof document !== 'undefined') {
     desenharBarras($('grafico-servicos'), resumo.servicos.slice(0, 8));
     $('insights').innerHTML = gerarInsights(todosRegistros, resumo)
       .map((item) => `<li>${escaparHtml(item)}</li>`).join('');
-    $('repetidas').innerHTML = mensagensRepetidas(todosRegistros)
-      .map((item) => `<li><span class="contagem">${item.total}x</span> <code>${escaparHtml(item.mensagem)}</code></li>`).join('')
-      || '<li>Nenhuma mensagem encontrada.</li>';
+    const repetidas = mensagensRepetidas(todosRegistros);
+    $('repetidas').innerHTML = repetidas.length
+      ? `<table><thead><tr><th class="numero">Vezes</th><th>Mensagem (padrão)</th></tr></thead><tbody>${
+          repetidas.map((item) => `<tr><td class="numero">${item.total}</td><td><code>${escaparHtml(item.mensagem)}</code></td></tr>`).join('')
+        }</tbody></table>`
+      : '<p class="nota">Nenhuma mensagem encontrada.</p>';
     desenharGraficoTempo();
     atualizarExplorador();
   }
 
   function desenharIndicadores(resumo) {
-    const itens = [
-      { valor: resumo.total, rotulo: 'registros analisados', classe: '' },
-      { valor: resumo.porNivel.CRITICAL, rotulo: 'críticos', classe: 'critico' },
-      { valor: resumo.porNivel.ERROR, rotulo: 'erros', classe: 'erro' },
-      { valor: resumo.porNivel.WARN, rotulo: 'avisos', classe: 'aviso-ind' },
-      { valor: `${resumo.taxaProblemas.toFixed(1).replace('.', ',')}%`, rotulo: 'são problemas', classe: '' },
-      { valor: resumo.servicosUnicos, rotulo: 'serviços identificados', classe: '' }
+    const linhas = [
+      ['Registros analisados', resumo.total],
+      ['Críticos', resumo.porNivel.CRITICAL],
+      ['Erros', resumo.porNivel.ERROR],
+      ['Avisos', resumo.porNivel.WARN],
+      ['Problemas (aviso + erro + crítico)', `${resumo.taxaProblemas.toFixed(1).replace('.', ',')}%`],
+      ['Serviços identificados', resumo.servicosUnicos]
     ];
-    $('indicadores').innerHTML = itens.map((item) =>
-      `<div class="indicador ${item.classe}"><strong>${item.valor}</strong><span>${item.rotulo}</span></div>`).join('');
+    $('indicadores').innerHTML = `<table><tbody>${
+      linhas.map(([rotulo, valor]) => `<tr><td>${rotulo}</td><td class="numero"><strong>${valor}</strong></td></tr>`).join('')
+    }</tbody></table>`;
   }
 
   function desenharBarras(container, itens) {
     if (!itens.length) {
-      container.innerHTML = '<p class="legenda">Sem dados para mostrar.</p>';
+      container.innerHTML = '<p class="nota">Sem dados para mostrar.</p>';
       return;
     }
     const maior = Math.max(...itens.map((item) => item.total), 1);
-    container.innerHTML = itens.map((item) => `
-      <div class="barra-linha">
-        <span class="barra-rotulo">${escaparHtml(item.nome)}</span>
-        <span class="barra-trilho"><span class="barra-preenchimento" style="display:block;width:${Math.max(3, (item.total / maior) * 100)}%"></span></span>
-        <span class="barra-valor">${item.total}</span>
-      </div>`).join('');
+    container.innerHTML = `<table><tbody>${itens.map((item) => `
+      <tr>
+        <td>${escaparHtml(item.nome)}</td>
+        <td class="barra-celula"><span class="barra-preenchimento" style="width:${Math.max(3, (item.total / maior) * 100)}%"></span></td>
+        <td class="numero">${item.total}</td>
+      </tr>`).join('')}</tbody></table>`;
   }
 
   function desenharGraficoTempo() {
@@ -647,22 +651,24 @@ if (typeof document !== 'undefined') {
     registrosFiltrados = filtrarRegistros(todosRegistros, filtrosAtuais());
     $('contador-filtro').textContent = `${registrosFiltrados.length} de ${todosRegistros.length} registro(s)`;
     const visiveis = registrosFiltrados.slice(0, quantidadeVisivel);
-    $('lista-registros').innerHTML = visiveis.length ? visiveis.map((registro) => `
-      <article class="registro ${registro.nivel}">
-        <div class="registro-topo">
-          <span class="etiqueta nivel-${registro.nivel}">${NIVEIS[registro.nivel].rotulo}</span>
-          <span class="etiqueta">${escaparHtml(registro.categoria)}</span>
-          <span class="etiqueta">${escaparHtml(registro.servico)}</span>
-          ${registro.http ? `<span class="etiqueta">HTTP ${registro.http}</span>` : ''}
-          <time>${formatarData(registro.data)}</time>
-        </div>
-        <p>${escaparHtml(registro.mensagem)}</p>
-        <details>
-          <summary>Ver linha original</summary>
-          <pre>${escaparHtml(registro.linhaOriginal)}</pre>
-        </details>
-      </article>`).join('')
-      : '<p class="legenda">Nenhum registro combina com os filtros atuais.</p>';
+    $('lista-registros').innerHTML = visiveis.length ? `
+      <table class="tabela-registros">
+        <thead><tr><th>Data e hora</th><th>Nível</th><th>Categoria / serviço</th><th>Mensagem</th></tr></thead>
+        <tbody>${visiveis.map((registro) => `
+          <tr>
+            <td class="hora">${formatarData(registro.data)}</td>
+            <td><span class="nivel nivel-${registro.nivel}">${NIVEIS[registro.nivel].rotulo}</span></td>
+            <td>${escaparHtml(registro.categoria)}<br>${escaparHtml(registro.servico)}${registro.http ? `<br>HTTP ${registro.http}` : ''}</td>
+            <td class="mensagem">${escaparHtml(registro.mensagem)}
+              <details>
+                <summary>Linha original</summary>
+                <pre>${escaparHtml(registro.linhaOriginal)}</pre>
+              </details>
+            </td>
+          </tr>`).join('')}
+        </tbody>
+      </table>`
+      : '<p class="nota">Nenhum registro combina com os filtros atuais.</p>';
     $('botao-mais').classList.toggle('oculto', registrosFiltrados.length <= quantidadeVisivel);
   }
 

@@ -3,169 +3,155 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Analisador de logs no navegador: importe ou cole registros, classifique erros, filtre, veja gráficos e exporte um relatório. Nenhum dado sai do seu aparelho.">
-  <title>Analisador de Logs — erros, padrões e relatório</title>
-  <link rel="stylesheet" href="style.css">
+  <meta name="description" content="Analisador de logs no navegador: importe ou cole registros, classifique erros, filtre e exporte um relatório. Nenhum dado sai do seu aparelho.">
+  <title>Analisador de Logs</title>
+  <link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
-  <header class="topo">
-    <div class="topo-texto">
-      <p class="selo">Ferramenta de infraestrutura</p>
-      <h1>Analisador de Logs</h1>
-      <p class="subtitulo">Cole ou importe um log para ver os erros, os avisos e as mensagens que mais se repetem, sem precisar ler linha por linha.</p>
-      <p class="privacidade">A análise é feita no seu navegador. O arquivo não é enviado para nenhum servidor.</p>
-    </div>
-    <button id="botao-tema" class="botao-secundario" type="button" aria-label="Alternar tema claro e escuro">Tema escuro</button>
-  </header>
+  <div class="barra-topo">
+    <span class="barra-titulo">Analisador de Logs</span>
+    <button id="botao-tema" class="botao-barra" type="button" aria-label="Alternar tema claro e escuro">Tema escuro</button>
+  </div>
 
-  <main>
-    <section class="cartao entrada" aria-labelledby="titulo-entrada">
-      <div class="cabecalho-secao">
-        <h2 id="titulo-entrada">1. Envie os logs</h2>
-        <span id="estado-entrada" class="estado">Nenhum log analisado ainda</span>
-      </div>
+  <div class="folha">
+    <p class="frase">Transformando registros técnicos em informações mais claras para quem precisa investigar.</p>
+    <p class="nota">Cole ou importe um arquivo de log. A análise é feita no seu navegador e o arquivo não é enviado para nenhum servidor.</p>
+
+    <fieldset class="secao">
+      <legend>1. Enviar o log</legend>
+      <p class="estado-linha">Situação: <span id="estado-entrada">nenhum log analisado ainda</span></p>
 
       <div id="area-soltar" class="area-soltar">
-        <p><strong>Arraste um arquivo .log, .txt ou .json</strong></p>
-        <p>ou escolha pelo botão abaixo. Limite de leitura: 5 MB e 50.000 linhas.</p>
-        <label class="botao-primario rotulo-arquivo" for="arquivo-log">Escolher arquivo</label>
+        <label for="arquivo-log"><strong>Arquivo (.log, .txt ou .json):</strong></label><br>
         <input id="arquivo-log" type="file" accept=".log,.txt,.json,text/plain,application/json">
+        <span class="nota">Você também pode arrastar o arquivo para esta caixa. Limite: 5 MB e 50.000 linhas.</span>
       </div>
 
-      <label class="rotulo-campo" for="texto-log">Ou cole o conteúdo do log</label>
+      <label class="rotulo-campo" for="texto-log"><strong>Ou cole o conteúdo do log:</strong></label>
       <textarea id="texto-log" rows="9" spellcheck="false" placeholder="2026-12-29 18:04:11 ERROR [api] Falha ao conectar no banco de dados&#10;2026-12-29 18:04:13 WARN [auth] Tentativa de login recusada para usuario@exemplo.com"></textarea>
 
-      <div class="acoes">
+      <p class="acoes">
         <button id="botao-analisar" class="botao-primario" type="button">Analisar logs</button>
-        <button id="botao-exemplo" class="botao-secundario" type="button">Carregar exemplo</button>
-        <button id="botao-limpar" class="botao-secundario" type="button">Limpar</button>
-      </div>
+        <button id="botao-exemplo" type="button">Carregar exemplo</button>
+        <button id="botao-limpar" type="button">Limpar</button>
+      </p>
       <p id="aviso-entrada" class="aviso" role="status" aria-live="polite"></p>
-    </section>
+    </fieldset>
 
-    <section id="painel" class="painel oculto" aria-labelledby="titulo-painel">
-      <div class="cabecalho-secao">
-        <h2 id="titulo-painel">2. Resumo da análise</h2>
-        <span id="periodo-log" class="estado"></span>
-      </div>
+    <fieldset id="painel" class="secao oculto">
+      <legend>2. Resumo da análise</legend>
+      <p class="estado-linha">Período do log: <span id="periodo-log"></span></p>
 
-      <div class="grade-indicadores" id="indicadores"></div>
+      <div id="indicadores"></div>
 
-      <div class="grade-graficos">
-        <article class="cartao grafico-cartao">
-          <h3>Volume ao longo do tempo</h3>
-          <canvas id="grafico-tempo" height="220" aria-label="Gráfico de volume de registros ao longo do tempo"></canvas>
-          <p id="legenda-tempo" class="legenda"></p>
-        </article>
+      <h3>Volume ao longo do tempo</h3>
+      <canvas id="grafico-tempo" height="200" aria-label="Gráfico de volume de registros ao longo do tempo"></canvas>
+      <p id="legenda-tempo" class="nota"></p>
 
-        <article class="cartao grafico-cartao">
+      <div class="duas-colunas">
+        <div>
           <h3>Registros por nível</h3>
-          <div id="grafico-niveis" class="barras"></div>
-        </article>
-
-        <article class="cartao grafico-cartao">
+          <div id="grafico-niveis"></div>
+        </div>
+        <div>
           <h3>Principais categorias</h3>
-          <div id="grafico-categorias" class="barras"></div>
-        </article>
-
-        <article class="cartao grafico-cartao">
-          <h3>Serviços mais citados</h3>
-          <div id="grafico-servicos" class="barras"></div>
-        </article>
+          <div id="grafico-categorias"></div>
+        </div>
       </div>
 
-      <article class="cartao">
-        <h3>Leitura rápida</h3>
-        <ul id="insights" class="insights"></ul>
-      </article>
+      <h3>Serviços mais citados</h3>
+      <div id="grafico-servicos"></div>
 
-      <article class="cartao">
-        <h3>Mensagens que mais se repetem</h3>
-        <p class="legenda">Números, endereços IP e e-mails são agrupados para revelar o padrão por trás da repetição.</p>
-        <ol id="repetidas" class="repetidas"></ol>
-      </article>
-    </section>
+      <h3>Leitura rápida</h3>
+      <ul id="insights" class="insights"></ul>
 
-    <section id="explorador" class="cartao oculto" aria-labelledby="titulo-explorador">
-      <div class="cabecalho-secao">
-        <h2 id="titulo-explorador">3. Explore os registros</h2>
-        <span id="contador-filtro" class="estado"></span>
-      </div>
+      <h3>Mensagens que mais se repetem</h3>
+      <p class="nota">Números, endereços IP e e-mails são agrupados para mostrar o padrão por trás da repetição.</p>
+      <div id="repetidas"></div>
+    </fieldset>
 
-      <div class="filtros">
-        <label>Buscar no texto
-          <input id="filtro-busca" type="search" placeholder="erro, IP, serviço, código HTTP...">
-        </label>
-        <label>Nível
-          <select id="filtro-nivel">
-            <option value="">Todos</option>
-            <option value="CRITICAL">Crítico</option>
-            <option value="ERROR">Erro</option>
-            <option value="WARN">Aviso</option>
-            <option value="INFO">Informação</option>
-            <option value="DEBUG">Depuração</option>
-            <option value="UNKNOWN">Sem nível</option>
-          </select>
-        </label>
-        <label>Categoria
-          <select id="filtro-categoria"><option value="">Todas</option></select>
-        </label>
-        <label>Serviço
-          <select id="filtro-servico"><option value="">Todos</option></select>
-        </label>
-        <label>Ordenar
-          <select id="ordenacao">
-            <option value="original">Ordem do arquivo</option>
-            <option value="recentes">Mais recentes</option>
-            <option value="antigos">Mais antigos</option>
-            <option value="gravidade">Maior gravidade</option>
-          </select>
-        </label>
-        <label class="caixa-selecao">
-          <input id="filtro-problemas" type="checkbox">
-          Só problemas (aviso, erro e crítico)
-        </label>
-      </div>
+    <fieldset id="explorador" class="secao oculto">
+      <legend>3. Registros</legend>
+      <p class="estado-linha">Mostrando: <span id="contador-filtro"></span></p>
 
-      <div id="lista-registros" class="lista-registros"></div>
-      <button id="botao-mais" class="botao-secundario oculto" type="button">Mostrar mais registros</button>
-    </section>
+      <table class="tabela-filtros">
+        <tr>
+          <td><label for="filtro-busca">Buscar no texto</label></td>
+          <td><input id="filtro-busca" type="search" placeholder="erro, IP, serviço, código HTTP..."></td>
+        </tr>
+        <tr>
+          <td><label for="filtro-nivel">Nível</label></td>
+          <td>
+            <select id="filtro-nivel">
+              <option value="">Todos</option>
+              <option value="CRITICAL">Crítico</option>
+              <option value="ERROR">Erro</option>
+              <option value="WARN">Aviso</option>
+              <option value="INFO">Informação</option>
+              <option value="DEBUG">Depuração</option>
+              <option value="UNKNOWN">Sem nível</option>
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td><label for="filtro-categoria">Categoria</label></td>
+          <td><select id="filtro-categoria"><option value="">Todas</option></select></td>
+        </tr>
+        <tr>
+          <td><label for="filtro-servico">Serviço</label></td>
+          <td><select id="filtro-servico"><option value="">Todos</option></select></td>
+        </tr>
+        <tr>
+          <td><label for="ordenacao">Ordenar por</label></td>
+          <td>
+            <select id="ordenacao">
+              <option value="original">Ordem do arquivo</option>
+              <option value="recentes">Mais recentes</option>
+              <option value="antigos">Mais antigos</option>
+              <option value="gravidade">Maior gravidade</option>
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td></td>
+          <td><label class="caixa-selecao"><input id="filtro-problemas" type="checkbox"> Só problemas (aviso, erro e crítico)</label></td>
+        </tr>
+      </table>
 
-    <section id="exportacao" class="cartao oculto" aria-labelledby="titulo-exportacao">
-      <h2 id="titulo-exportacao">4. Exporte o relatório</h2>
-      <p>O relatório usa os filtros atuais e resume indicadores, categorias, mensagens repetidas e os registros selecionados.</p>
-      <label class="caixa-selecao">
-        <input id="mascarar-dados" type="checkbox" checked>
-        Mascarar IPs e e-mails na exportação
-      </label>
-      <div class="acoes">
+      <div id="lista-registros" class="rolagem-tabela"></div>
+      <p class="acoes"><button id="botao-mais" class="oculto" type="button">Mostrar mais registros</button></p>
+    </fieldset>
+
+    <fieldset id="exportacao" class="secao oculto">
+      <legend>4. Exportar</legend>
+      <p>O relatório usa os filtros atuais e resume os números, as categorias, as mensagens repetidas e os registros selecionados.</p>
+      <p><label class="caixa-selecao"><input id="mascarar-dados" type="checkbox" checked> Mascarar IPs e e-mails na exportação</label></p>
+      <p class="acoes">
         <button id="exportar-md" class="botao-primario" type="button">Baixar relatório (.md)</button>
-        <button id="exportar-csv" class="botao-secundario" type="button">Baixar registros (.csv)</button>
-        <button id="exportar-json" class="botao-secundario" type="button">Baixar dados (.json)</button>
-        <button id="copiar-resumo" class="botao-secundario" type="button">Copiar resumo</button>
-      </div>
+        <button id="exportar-csv" type="button">Baixar registros (.csv)</button>
+        <button id="exportar-json" type="button">Baixar dados (.json)</button>
+        <button id="copiar-resumo" type="button">Copiar resumo</button>
+      </p>
       <p id="aviso-exportacao" class="aviso" role="status" aria-live="polite"></p>
-    </section>
+    </fieldset>
 
-    <section class="cartao limites" aria-labelledby="titulo-limites">
-      <h2 id="titulo-limites">Como a classificação funciona</h2>
-      <div class="grade-limites">
-        <p><strong>Leitura de formatos comuns.</strong> Linhas com data e hora, nível, serviço entre colchetes, código HTTP, IP e registros em JSON são reconhecidos automaticamente.</p>
-        <p><strong>Categorias por regras.</strong> Autenticação, rede, banco de dados, permissão, disco, tempo limite e HTTP são identificados por palavras e padrões conhecidos.</p>
-        <p><strong>Sem inventar causa.</strong> A ferramenta organiza evidências e sugere onde verificar; ela não afirma a causa raiz sem acesso ao sistema.</p>
-        <p><strong>Cuidado com dados sensíveis.</strong> Logs podem conter usuários, IPs e caminhos internos. Use a máscara de exportação antes de compartilhar o relatório.</p>
-      </div>
-    </section>
-  </main>
+    <fieldset class="secao">
+      <legend>Como a classificação funciona</legend>
+      <ul class="insights">
+        <li><strong>Formatos comuns:</strong> linhas com data e hora, nível, serviço entre colchetes, código HTTP, IP e registros em JSON são reconhecidos automaticamente.</li>
+        <li><strong>Categorias por regras:</strong> autenticação, rede, banco de dados, permissão, disco, tempo limite e HTTP são identificados por palavras e padrões conhecidos.</li>
+        <li><strong>Sem inventar causa:</strong> a ferramenta organiza as evidências e sugere onde verificar; ela não afirma a causa raiz sem acesso ao sistema.</li>
+        <li><strong>Dados sensíveis:</strong> logs podem conter usuários, IPs e caminhos internos. Use a máscara de exportação antes de compartilhar o relatório.</li>
+      </ul>
+    </fieldset>
 
-  <footer>
-    <p><strong>Isabelly Santos</strong> · Técnica em Redes de Computadores e fundadora do TIABC Vagas</p>
-    <nav aria-label="Perfis da desenvolvedora">
-      <a href="https://www.linkedin.com/in/isabellysvantos" target="_blank" rel="noopener">LinkedIn</a>
+    <p class="rodape">
+      <strong>Isabelly Santos</strong> · Técnica em Redes de Computadores e fundadora do TIABC Vagas<br>
+      <a href="https://www.linkedin.com/in/isabellysvantos" target="_blank" rel="noopener">LinkedIn</a> ·
       <a href="https://github.com/isabellyyvitoria" target="_blank" rel="noopener">GitHub</a>
-    </nav>
-  </footer>
+    </p>
+  </div>
 
-  <script src="script.js"></script>
+  <script src="script.js?v=3"></script>
 </body>
 </html>

@@ -1,14 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-label="Analisador de Logs">
-  <rect width="1200" height="360" fill="#ffffff"/>
-  <rect x="0" y="0" width="1200" height="6" fill="#9a3b26"/>
-  <text x="72" y="104" font-family="Arial, Helvetica, sans-serif" font-size="54" font-weight="700" fill="#232323">Analisador de Logs</text>
-  <text x="74" y="148" font-family="Arial, Helvetica, sans-serif" font-size="27" fill="#5f625e">Erros, avisos e mensagens repetidas, organizados no navegador</text>
-  <g font-family="Consolas, monospace" font-size="23">
-    <text x="74" y="224" fill="#b42318">ERROR</text>
-    <text x="168" y="224" fill="#232323">[api] falha ao conectar no banco de dados</text>
-    <text x="74" y="268" fill="#8a5d00">WARN</text>
-    <text x="168" y="268" fill="#232323">[auth] tentativa de login recusada</text>
-    <text x="74" y="312" fill="#33663f">INFO</text>
-    <text x="168" y="312" fill="#232323">[web] serviço iniciado</text>
+  <rect width="1200" height="360" fill="#d8d8d2"/>
+  <rect x="0" y="0" width="1200" height="46" fill="#2f3a45"/>
+  <text x="36" y="31" font-family="Tahoma, Verdana, Arial, sans-serif" font-size="22" font-weight="bold" fill="#ffffff">Analisador de Logs</text>
+  <rect x="36" y="70" width="1128" height="252" fill="#ffffff" stroke="#9aa0a6"/>
+  <text x="64" y="112" font-family="Tahoma, Verdana, Arial, sans-serif" font-size="24" fill="#1c1c1c">Transformando registros técnicos em informações mais claras</text>
+  <text x="64" y="146" font-family="Tahoma, Verdana, Arial, sans-serif" font-size="24" fill="#1c1c1c">para quem precisa investigar.</text>
+  <g font-family="Consolas, monospace" font-size="20">
+    <rect x="64" y="176" width="1072" height="38" fill="#e9edf1" stroke="#c9ccd1"/>
+    <text x="80" y="202" fill="#1c1c1c" font-family="Tahoma, Verdana, Arial, sans-serif" font-weight="bold">Data e hora</text>
+    <text x="330" y="202" fill="#1c1c1c" font-family="Tahoma, Verdana, Arial, sans-serif" font-weight="bold">Nível</text>
+    <text x="500" y="202" fill="#1c1c1c" font-family="Tahoma, Verdana, Arial, sans-serif" font-weight="bold">Mensagem</text>
+    <rect x="64" y="214" width="1072" height="38" fill="#ffffff" stroke="#c9ccd1"/>
+    <text x="80" y="240" fill="#555555">29/12/2026 08:05</text>
+    <text x="330" y="240" fill="#b00020" font-weight="bold">Erro</text>
+    <text x="500" y="240" fill="#1c1c1c">Falha ao conectar no banco de dados</text>
+    <rect x="64" y="252" width="1072" height="38" fill="#f4f6f8" stroke="#c9ccd1"/>
+    <text x="80" y="278" fill="#555555">29/12/2026 08:06</text>
+    <text x="330" y="278" fill="#8f1d2c" font-weight="bold">Crítico</text>
+    <text x="500" y="278" fill="#1c1c1c">Sem espaço em disco para gravar arquivo</text>
   </g>
 </svg>
