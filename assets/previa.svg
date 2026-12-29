@@ -1,43 +1,57 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="520" viewBox="0 0 1200 520" role="img" aria-label="Dashboard do Analisador de Logs">
-  <rect width="1200" height="520" fill="#090b10"/>
-  <rect x="0" y="0" width="238" height="520" fill="#0d1017"/>
-  <rect x="237" y="0" width="1" height="520" fill="#232b3a"/>
-  <rect x="28" y="28" width="42" height="42" rx="12" fill="#f2a33c"/>
-  <path d="M40 58V47m9 11V39m9 19V50" stroke="#171006" stroke-width="4" stroke-linecap="round"/>
-  <text x="84" y="47" font-family="Inter, Arial, sans-serif" font-size="17" font-weight="700" fill="#f3f5f9">Analisador</text>
-  <text x="84" y="68" font-family="Inter, Arial, sans-serif" font-size="13" fill="#9aa5b8">de Logs</text>
-  <g font-family="Inter, Arial, sans-serif" font-size="15" fill="#9aa5b8">
-    <rect x="22" y="112" width="194" height="42" rx="10" fill="rgba(242,163,60,.13)"/>
-    <text x="42" y="139" fill="#ffd28a" font-weight="700">Visão geral</text>
-    <text x="42" y="183">Registros</text>
-    <text x="42" y="225">Importar logs</text>
-    <text x="42" y="267">Exportar</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="520" viewBox="0 0 1200 520" role="img" aria-label="Central de Infraestrutura">
+  <rect width="1200" height="520" fill="#0b1114"/>
+  <rect x="0" y="0" width="238" height="520" fill="#0e171b"/>
+  <rect x="237" y="0" width="1" height="520" fill="#22363f"/>
+  <rect x="28" y="28" width="42" height="42" rx="12" fill="#0f766e"/>
+  <rect x="38" y="40" width="22" height="7" rx="2" fill="none" stroke="#fff" stroke-width="2"/>
+  <rect x="38" y="52" width="22" height="7" rx="2" fill="none" stroke="#fff" stroke-width="2"/>
+  <text x="84" y="47" font-family="system-ui,sans-serif" font-size="16" font-weight="700" fill="#e8f1f3">Central de</text>
+  <text x="84" y="67" font-family="system-ui,sans-serif" font-size="16" font-weight="700" fill="#e8f1f3">Infraestrutura</text>
+  <rect x="28" y="110" width="182" height="38" rx="9" fill="#16262e"/>
+  <rect x="28" y="110" width="3" height="38" fill="#2dd4bf"/>
+  <text x="46" y="134" font-family="system-ui,sans-serif" font-size="14" fill="#e8f1f3">Visão geral</text>
+  <text x="46" y="178" font-family="system-ui,sans-serif" font-size="14" fill="#93aab2">Equipamentos</text>
+  <text x="46" y="212" font-family="system-ui,sans-serif" font-size="14" fill="#93aab2">Histórico</text>
+
+  <text x="278" y="62" font-family="system-ui,sans-serif" font-size="13" font-weight="700" letter-spacing="2" fill="#2dd4bf">INFRAESTRUTURA DE TI</text>
+  <text x="278" y="98" font-family="system-ui,sans-serif" font-size="32" font-weight="700" fill="#e8f1f3">Visão geral</text>
+  <rect x="950" y="58" width="212" height="44" rx="10" fill="#0f766e"/>
+  <text x="1056" y="86" text-anchor="middle" font-family="system-ui,sans-serif" font-size="15" font-weight="600" fill="#fff">+ Novo equipamento</text>
+
+  <g font-family="system-ui,sans-serif">
+    <rect x="278" y="128" width="208" height="104" rx="14" fill="#121e24" stroke="#22363f"/>
+    <text x="296" y="156" font-size="13" fill="#93aab2">Total de equipamentos</text>
+    <text x="296" y="198" font-size="34" font-weight="700" fill="#e8f1f3">11</text>
+    <rect x="502" y="128" width="208" height="104" rx="14" fill="#121e24" stroke="#22363f"/>
+    <text x="520" y="156" font-size="13" fill="#93aab2">Ativos</text>
+    <text x="520" y="198" font-size="34" font-weight="700" fill="#34d399">8</text>
+    <rect x="726" y="128" width="208" height="104" rx="14" fill="#121e24" stroke="#22363f"/>
+    <text x="744" y="156" font-size="13" fill="#93aab2">Em atenção</text>
+    <text x="744" y="198" font-size="34" font-weight="700" fill="#fbbf24">2</text>
+    <rect x="950" y="128" width="212" height="104" rx="14" fill="#121e24" stroke="#22363f"/>
+    <text x="968" y="156" font-size="13" fill="#93aab2">Inativos</text>
+    <text x="968" y="198" font-size="34" font-weight="700" fill="#f87171">1</text>
   </g>
-  <text x="282" y="58" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="800" letter-spacing="2" fill="#f2a33c">MONITORAMENTO E ANÁLISE</text>
-  <text x="282" y="102" font-family="Inter, Arial, sans-serif" font-size="38" font-weight="750" fill="#f3f5f9">Visão geral dos registros</text>
-  <g font-family="Inter, Arial, sans-serif">
-    <rect x="282" y="138" width="190" height="118" rx="16" fill="#141923" stroke="#232b3a"/>
-    <rect x="492" y="138" width="190" height="118" rx="16" fill="#141923" stroke="#232b3a"/>
-    <rect x="702" y="138" width="190" height="118" rx="16" fill="#141923" stroke="#232b3a"/>
-    <rect x="912" y="138" width="230" height="118" rx="16" fill="#141923" stroke="#232b3a"/>
-    <text x="304" y="170" font-size="14" fill="#9aa5b8">Total de registros</text>
-    <text x="514" y="170" font-size="14" fill="#9aa5b8">Erros e críticos</text>
-    <text x="724" y="170" font-size="14" fill="#9aa5b8">Alertas</text>
-    <text x="934" y="170" font-size="14" fill="#9aa5b8">Taxa de problemas</text>
-    <text x="304" y="222" font-size="38" font-weight="750" fill="#f3f5f9">36</text>
-    <text x="514" y="222" font-size="38" font-weight="750" fill="#fb7185">10</text>
-    <text x="724" y="222" font-size="38" font-weight="750" fill="#fbbf24">8</text>
-    <text x="934" y="222" font-size="38" font-weight="750" fill="#f3f5f9">52,8%</text>
-  </g>
-  <rect x="282" y="282" width="560" height="190" rx="16" fill="#12161f" stroke="#232b3a"/>
-  <rect x="862" y="282" width="280" height="190" rx="16" fill="#12161f" stroke="#232b3a"/>
-  <text x="306" y="318" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#f3f5f9">Registros ao longo do tempo</text>
-  <path d="M306 438 L370 402 L430 414 L490 352 L550 366 L610 326 L670 382 L730 344 L818 372 L818 444 L306 444 Z" fill="rgba(242,163,60,.18)"/>
-  <polyline points="306,438 370,402 430,414 490,352 550,366 610,326 670,382 730,344 818,372" fill="none" stroke="#f2a33c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="886" y="318" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#f3f5f9">Por gravidade</text>
-  <g font-family="Inter, Arial, sans-serif" font-size="14" fill="#9aa5b8">
-    <text x="886" y="356">Crítico</text><rect x="966" y="344" width="92" height="9" rx="5" fill="#252d3e"/><rect x="966" y="344" width="18" height="9" rx="5" fill="#f43f5e"/>
-    <text x="886" y="392">Erro</text><rect x="966" y="380" width="92" height="9" rx="5" fill="#252d3e"/><rect x="966" y="380" width="76" height="9" rx="5" fill="#fb7185"/>
-    <text x="886" y="428">Aviso</text><rect x="966" y="416" width="92" height="9" rx="5" fill="#252d3e"/><rect x="966" y="416" width="68" height="9" rx="5" fill="#fbbf24"/>
+
+  <rect x="278" y="256" width="884" height="224" rx="14" fill="#121e24" stroke="#22363f"/>
+  <text x="302" y="292" font-family="system-ui,sans-serif" font-size="16" font-weight="700" fill="#e8f1f3">Equipamentos</text>
+  <g font-family="system-ui,sans-serif" font-size="14">
+    <text x="302" y="332" fill="#e8f1f3">Servidor de arquivos</text>
+    <text x="560" y="332" fill="#93aab2">Matriz</text>
+    <text x="700" y="332" fill="#bfe9e2">srv-arquivos-01</text>
+    <rect x="1020" y="314" width="64" height="26" rx="13" fill="#12352b"/>
+    <text x="1052" y="332" text-anchor="middle" font-size="12" font-weight="700" fill="#34d399">Ativo</text>
+    <line x1="302" y1="352" x2="1138" y2="352" stroke="#1a2b33"/>
+    <text x="302" y="384" fill="#e8f1f3">Firewall principal</text>
+    <text x="560" y="384" fill="#93aab2">Matriz</text>
+    <text x="700" y="384" fill="#bfe9e2">fw-matriz</text>
+    <rect x="1020" y="366" width="64" height="26" rx="13" fill="#12352b"/>
+    <text x="1052" y="384" text-anchor="middle" font-size="12" font-weight="700" fill="#34d399">Ativo</text>
+    <line x1="302" y1="404" x2="1138" y2="404" stroke="#1a2b33"/>
+    <text x="302" y="436" fill="#e8f1f3">Impressora do financeiro</text>
+    <text x="560" y="436" fill="#93aab2">Filial Centro</text>
+    <text x="700" y="436" fill="#bfe9e2">imp-financeiro</text>
+    <rect x="972" y="418" width="112" height="26" rx="13" fill="#3a2f10"/>
+    <text x="1028" y="436" text-anchor="middle" font-size="12" font-weight="700" fill="#fbbf24">Em manutenção</text>
   </g>
 </svg>

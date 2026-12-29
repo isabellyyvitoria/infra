@@ -1,77 +1,54 @@
-# Analisador de Logs
+# Central de Infraestrutura
 
-![Analisador de Logs](assets/previa.svg)
+![Central de Infraestrutura](assets/previa.svg)
 
-Ferramenta para transformar registros de servidor, aplicação ou rede em uma leitura organizada: o que falhou, quando aconteceu, quantas vezes se repetiu e onde vale olhar primeiro.
-
-A análise acontece inteiramente no navegador. O arquivo ou texto colado não é enviado para nenhum servidor.
+Painel para organizar os servidores e equipamentos de uma empresa — matriz e filiais — sem depender de planilha bagunçada: o que existe, onde fica, qual é o IP, quem responde por ele e em que situação está.
 
 ## Demonstração
 
-**[▶ Acessar o Analisador de Logs](https://isabellyyvitoria.github.io/logs/)**
+**[▶ Acessar a Central de Infraestrutura](https://isabellyyvitoria.github.io/logs/)**
 
 Repositório: [github.com/isabellyyvitoria/logs](https://github.com/isabellyyvitoria/logs)
 
 ## O problema
 
-Durante um incidente, o log costuma ser a primeira fonte de evidência — e também uma das mais difíceis de ler sob pressão. Centenas de linhas misturam informação, aviso e erro; a mesma falha aparece repetida com IPs e horários diferentes; e encontrar o início do problema vira uma busca manual.
-
-Para quem está começando em infraestrutura ou suporte, falta uma etapa intermediária entre abrir o arquivo bruto e montar uma plataforma completa de observabilidade.
+Em muita empresa pequena e média, o inventário de TI vive em uma planilha que ninguém atualiza: IP repetido em dois equipamentos, servidor sem responsável definido, filial sem registro do que tem instalado. Quando algo falha, a primeira pergunta — “onde esse equipamento fica e quem cuida dele?” — não tem resposta rápida.
 
 ## A solução
 
-O Analisador de Logs apresenta a análise em um dashboard escuro de infraestrutura, com navegação lateral, indicadores, gráficos, filtros e tabela de registros. A entrada pode ser feita por arquivo ou texto colado, e a organização acontece automaticamente:
+A Central de Infraestrutura reúne o cadastro em um painel limpo, com poucas seções e leitura direta:
 
-- reconhece data e hora, nível de gravidade, serviço, código HTTP e endereço IP quando aparecem;
-- classifica cada registro em categorias como autenticação, rede, banco de dados, permissão, disco, tempo limite e HTTP;
-- resume críticos, erros, avisos, taxa de problemas, período e serviços identificados;
-- mostra cards de total, erros e críticos, alertas e taxa de problemas;
-- mostra gráficos de volume ao longo do tempo e distribuições por gravidade, categoria e fonte, com contagens, percentuais e pico identificado;
-- agrupa mensagens repetidas, substituindo IPs, e-mails e números para revelar o padrão;
-- sugere a próxima verificação a partir da categoria mais frequente, sem afirmar uma causa que o log não comprova;
-- permite buscar e filtrar por nível, categoria, serviço e texto;
-- exporta relatório em Markdown, registros em CSV ou JSON e resumo para copiar;
-- mascara IPs e e-mails na exportação por padrão.
+- **indicadores** de total de equipamentos, ativos, em atenção e inativos;
+- **gráficos** por unidade, por tipo e por situação;
+- **busca** por nome, hostname, IP, responsável ou patrimônio, com **filtros** por unidade, tipo e situação;
+- **cadastro completo** de cada equipamento: tipo, unidade (matriz ou filial), local/setor, hostname, IP, sistema operacional, responsável, patrimônio/série, situação e observações;
+- **validação** de IP e hostname, com bloqueio de IP ou hostname já em uso por outro equipamento ativo;
+- **histórico de alterações** por equipamento e uma lista das mudanças recentes;
+- **exportação** em planilha CSV e cópia JSON, com importação da cópia para restaurar o cadastro.
+
+O painel abre com equipamentos de exemplo (matriz e duas filiais) para a pessoa entender o uso antes de cadastrar os seus. Os exemplos podem ser editados, excluídos ou restaurados.
 
 ## Como usar
 
-1. Ao abrir, confira o dashboard com o exemplo fictício carregado e identificado automaticamente. Também é possível trocar entre os exemplos de vendas, serviços e erros e incidentes.
-2. Escolha uma opção: arraste o arquivo para a caixa, toque em **Selecionar arquivo** ou cole o texto. Depois da seleção, a página mostra o nome do arquivo e permite removê-lo ou selecionar outro. Arquivos `.log` são registros de sistema, `.txt` é texto comum e `.json` traz registros organizados em campos.
-3. Leia os indicadores, os gráficos e a leitura rápida.
-4. Filtre os registros pelo nível, categoria, serviço ou termo procurado.
-5. Exporte o relatório com os filtros aplicados.
+1. Confira os indicadores e gráficos da visão geral.
+2. Use a busca e os filtros para encontrar um equipamento.
+3. Clique em **Novo equipamento** para cadastrar, ou em **Editar** para atualizar, mudar a situação ou excluir.
+4. Em **Exportar**, baixe a planilha CSV ou a cópia JSON do cadastro.
 
-Limites de leitura: arquivos de até 5 MB e análise das primeiras 50.000 linhas não vazias.
+## Limites honestos
 
-## Formatos reconhecidos
-
-A leitura foi pensada para formatos comuns do dia a dia:
-
-```text
-2026-12-29 08:05:37 ERROR [api] Falha ao conectar no banco de dados
-29/12/2026 09:10:00 AVISO [auth] Tentativa de login recusada
-2026-12-29 08:07:22 ERROR [web] "POST /pedidos HTTP/1.1" 503 10.0.0.18
-{"timestamp":"2026-12-29T08:12:00","level":"ERROR","service":"backup","message":"Permission denied ao gravar"}
-```
-
-Linhas fora desses padrões não são descartadas: elas entram como “Sem nível” e continuam pesquisáveis.
-
-## Classificação e limites
-
-As categorias são definidas por regras e padrões conhecidos. Isso torna o resultado previsível e explicável, mas também impõe limites honestos:
-
-- um log com vocabulário muito próprio pode cair na categoria **Outro**;
-- a ferramenta organiza evidências e sugere onde verificar; ela não determina a causa raiz sem acesso ao sistema;
-- registros sem data reconhecível ficam fora do gráfico de tempo, mas entram nos demais resumos;
-- logs podem conter dados sensíveis. A análise é local e a exportação mascara IPs e e-mails por padrão, mas a decisão de compartilhar continua sendo de quem usa.
+- O cadastro fica salvo **neste navegador** (`localStorage`): trocar de aparelho ou limpar os dados do navegador apaga o registro, por isso a cópia JSON existe.
+- Não há login nem sincronização entre pessoas; é uma ferramenta de organização local, não um sistema multiusuário.
+- A situação de cada equipamento é **declarada no cadastro** — a ferramenta não monitora os equipamentos em tempo real nem testa se estão respondendo na rede.
+- O navegador não varre a rede local: equipamentos entram pelo cadastro manual ou pela importação.
 
 ## Tecnologias utilizadas
 
 | Tecnologia | Aplicação |
 | --- | --- |
 | HTML5 | Estrutura da interface |
-| CSS3 | Dashboard escuro, identidade visual própria e responsividade |
-| JavaScript | Leitura dos registros, classificação, gráficos, filtros e exportação |
+| CSS3 | Painel escuro, identidade visual própria e responsividade |
+| JavaScript | Cadastro, validação, busca, filtros, gráficos, histórico e exportação |
 | Git e GitHub | Controle de versão e organização do código |
 
 Sem frameworks e sem etapa de build: `index.html`, `style.css` e `script.js` separados, cada arquivo com sua responsabilidade.
@@ -81,15 +58,15 @@ Sem frameworks e sem etapa de build: `index.html`, `style.css` e `script.js` sep
 | Arquivo | Responsabilidade |
 | --- | --- |
 | `index.html` | Estrutura e conteúdo da interface |
-| `style.css` | Dashboard escuro e adaptação ao celular |
-| `script.js` | Núcleo de análise e comportamento da interface |
-| `tests/logs.test.mjs` | Testes automatizados do núcleo de análise |
+| `style.css` | Painel escuro e adaptação ao celular |
+| `script.js` | Núcleo do cadastro e comportamento da interface |
+| `tests/logs.test.mjs` | Testes automatizados do núcleo |
 | `assets/previa.svg` | Faixa de apresentação do projeto |
 | `README.md` | Documentação do projeto |
 
 ## Testes
 
-Os testes automatizados foram executados com sucesso: **21 verificações aprovadas**, cobrindo leitura de data e nível, data brasileira, registro JSON, HTTP e IP, classificação por categoria, linha sem padrão, limite de linhas, resumo, mensagens repetidas, agrupamento por tempo e identificação do pico, leitura rápida, filtros, ordenação, máscara de dados, exportação em CSV e Markdown e validação simples de arquivo, formato e tamanho e filtro por período relativo ao registro mais recente.
+Os testes automatizados foram executados com sucesso: **29 verificações aprovadas**, cobrindo integridade dos exemplos, validação de IP e hostname, resumo e contagens dos gráficos, busca e filtros combinados, bloqueio de IP e hostname duplicados, reutilização de hostname de equipamento inativo e geração do CSV com escape de separador e aspas.
 
 ```bash
 node tests/logs.test.mjs
@@ -97,9 +74,9 @@ node tests/logs.test.mjs
 
 ## Minha participação
 
-O projeto foi desenvolvido como parte de uma coleção independente de aplicações voltadas à prática de conhecimentos em tecnologia, conectando Redes de Computadores e infraestrutura a uma necessidade real de suporte: ler evidências com rapidez antes de decidir onde investigar.
+O projeto foi desenvolvido como parte de uma coleção independente de aplicações voltadas à prática de conhecimentos em tecnologia, conectando Redes de Computadores e infraestrutura corporativa a uma necessidade real: saber o que a empresa tem, onde está e quem responde por cada equipamento.
 
-Ele complementa os outros projetos do portfólio — configurar a infraestrutura, diagnosticar a conectividade, atender chamados, monitorar serviços e, agora, interpretar os registros que esses sistemas produzem.
+Ele complementa os outros projetos do portfólio — configurar a rede, diagnosticar a conectividade, atender chamados, monitorar serviços e organizar a infraestrutura que sustenta tudo isso.
 
 ## Desenvolvedora
 

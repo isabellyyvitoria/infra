@@ -1,269 +1,155 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Analisador de Logs: dashboard local para investigar registros de infraestrutura e suporte.">
-  <title>Analisador de Logs</title>
-  <link rel="stylesheet" href="style.css?v=14">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Central de Infraestrutura: organize servidores e equipamentos da matriz e das filiais em um painel limpo.">
+<title>Central de Infraestrutura</title>
+<link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
-  <div class="app-shell">
-    <aside class="sidebar" aria-label="Navegação e filtros">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><path d="M5 19V9m7 10V5m7 14v-8"/></svg>
-        </span>
-        <span class="brand-copy">
-          <strong>Analisador de Logs</strong>
-          <small>Infraestrutura &amp; suporte</small>
-        </span>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/><path d="M7.5 7h.01M7.5 17h.01"/></svg></span>
+      <span><strong>Central de Infraestrutura</strong><small>Matriz e filiais</small></span>
+    </div>
+    <nav aria-label="Seções">
+      <a href="#visao-geral" class="ativo">Visão geral</a>
+      <a href="#equipamentos">Equipamentos</a>
+      <a href="#historico">Histórico</a>
+    </nav>
+    <div class="side-note">
+      <strong>Dados neste navegador</strong>
+      <p>O cadastro fica salvo localmente. Exporte para guardar uma cópia.</p>
+    </div>
+  </aside>
+
+  <main class="main" id="visao-geral">
+    <header class="header">
+      <div>
+        <p class="eyebrow">Infraestrutura de TI</p>
+        <h1>Visão geral</h1>
+        <p class="sub">Servidores e equipamentos organizados por unidade, sem planilha bagunçada.</p>
       </div>
-
-      <nav class="side-nav" aria-label="Seções do painel">
-        <p class="side-label">Painel</p>
-        <a class="nav-item ativo" href="#visao-geral">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h7v6H4zM13 5h7v10h-7zM4 13h7v6H4zM13 17h7v2h-7z"/></svg>
-          Visão geral
-        </a>
-        <a class="nav-item" href="#explorador">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
-          Registros
-        </a>
-        <a class="nav-item" href="#colocar-log">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0 4 4m-4-4L8 8M5 20h14"/></svg>
-          Importar logs
-        </a>
-        <a class="nav-item" href="#exportacao">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m0 0 4-4m-4 4-4-4M5 20h14"/></svg>
-          Exportar
-        </a>
-      </nav>
-
-      <button id="botao-filtros" class="button button-secondary botao-filtros" type="button" aria-expanded="false" aria-controls="painel-filtros">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
-        Exemplos e filtros
-        <span class="botao-filtros-seta" aria-hidden="true">▾</span>
-      </button>
-
-      <div id="painel-filtros" class="painel-filtros">
-      <section class="side-section" aria-labelledby="titulo-exemplos">
-        <p class="side-label" id="titulo-exemplos">Conjuntos de exemplo</p>
-        <div class="contagem-lista" id="lista-exemplos">
-          <button type="button" class="contagem-item exemplo-item" data-exemplo="vendas"><span class="contagem-nome">Vendas</span><span class="contagem-total">22</span></button>
-          <button type="button" class="contagem-item exemplo-item" data-exemplo="servicos"><span class="contagem-nome">Serviços</span><span class="contagem-total">18</span></button>
-          <button type="button" class="contagem-item exemplo-item ativo" data-exemplo="erros"><span class="contagem-nome">Erros e incidentes</span><span class="contagem-total">36</span></button>
-        </div>
-      </section>
-
-      <div id="filtros-dinamicos" class="filtros-dinamicos oculto">
-        <section class="side-section" aria-labelledby="titulo-gravidade">
-          <p class="side-label" id="titulo-gravidade">Gravidade</p>
-          <div id="contagem-niveis" class="contagem-lista"></div>
-        </section>
-        <section class="side-section" aria-labelledby="titulo-fonte">
-          <p class="side-label" id="titulo-fonte">Fonte</p>
-          <div id="lista-fontes" class="contagem-lista"></div>
-        </section>
-        <section class="side-section" aria-labelledby="titulo-categoria">
-          <p class="side-label" id="titulo-categoria">Categoria</p>
-          <div id="lista-categorias" class="contagem-lista"></div>
-        </section>
+      <div class="header-actions">
+        <button class="btn ghost" id="btn-exportar" type="button">Exportar</button>
+        <button class="btn primary" id="btn-novo" type="button">+ Novo equipamento</button>
       </div>
-      </div>
+    </header>
 
-      <div class="sidebar-foot">
-        <span class="local-dot" aria-hidden="true"></span>
-        <p><strong>Análise local</strong><br>Os registros permanecem neste navegador.</p>
-      </div>
-    </aside>
+    <section class="cards" aria-label="Indicadores">
+      <article class="card"><span>Total de equipamentos</span><strong id="kpi-total">0</strong><small id="kpi-unidades">—</small></article>
+      <article class="card ok"><span>Ativos</span><strong id="kpi-ativos">0</strong><small>em operação</small></article>
+      <article class="card warn"><span>Em atenção</span><strong id="kpi-atencao">0</strong><small>manutenção ou alerta</small></article>
+      <article class="card bad"><span>Inativos</span><strong id="kpi-inativos">0</strong><small>fora de operação</small></article>
+    </section>
 
-    <main class="workspace" id="visao-geral">
-      <header class="page-header">
-        <div class="header-copy">
-          <p class="eyebrow">Monitoramento e análise</p>
-          <h1>Visão geral dos registros</h1>
-          <p id="contexto-analise" class="contexto-analise">Exemplo fictício carregado para exploração do painel.</p>
-        </div>
-        <div class="header-actions">
-          <label class="periodo-campo">
-            <span>Período</span>
-            <select id="filtro-periodo" aria-label="Período da análise">
-              <option value="">Todo o período</option>
-              <option value="30">Últimos 30 minutos</option>
-              <option value="60">Última hora</option>
-              <option value="1440">Últimas 24 horas</option>
-            </select>
-          </label>
-          <button id="botao-atualizar" class="button button-secondary" type="button">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>
-            Atualizar
-          </button>
-          <a class="button button-primary" href="#colocar-log">Importar log</a>
-        </div>
-      </header>
+    <section class="charts" aria-label="Gráficos">
+      <article class="panel"><h2>Por unidade</h2><div id="grafico-unidades" class="bars"></div></article>
+      <article class="panel"><h2>Por tipo</h2><div id="grafico-tipos" class="bars"></div></article>
+      <article class="panel"><h2>Por situação</h2><div id="grafico-status" class="bars"></div></article>
+    </section>
 
-      <section class="search-panel" aria-label="Pesquisa e filtros">
-        <label class="search-field" for="filtro-busca">
+    <section class="panel" id="equipamentos">
+      <div class="panel-head"><div><h2>Equipamentos</h2><p id="contagem" class="muted"></p></div></div>
+      <div class="toolbar">
+        <label class="search">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          <input id="filtro-busca" type="search" placeholder="Pesquisar mensagem, fonte, categoria ou trecho do registro" aria-label="Pesquisar registros">
+          <input id="busca" type="search" placeholder="Buscar nome, hostname, IP ou responsável" aria-label="Buscar equipamentos">
         </label>
-        <p id="estado-filtros" class="estado-filtros">Sem filtros adicionais</p>
-      </section>
+        <select id="filtro-unidade" aria-label="Filtrar por unidade"><option value="">Todas as unidades</option></select>
+        <select id="filtro-tipo" aria-label="Filtrar por tipo"><option value="">Todos os tipos</option></select>
+        <select id="filtro-status" aria-label="Filtrar por situação">
+          <option value="">Todas as situações</option>
+          <option>Ativo</option><option>Em manutenção</option><option>Em atenção</option><option>Inativo</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Equipamento</th><th>Unidade</th><th>Hostname / IP</th><th>Sistema</th><th>Responsável</th><th>Situação</th><th><span class="sr">Ações</span></th></tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+        <p id="vazio" class="vazio oculto">Nenhum equipamento encontrado com esses filtros.</p>
+      </div>
+    </section>
 
-      <section id="painel" class="dashboard oculto" aria-label="Indicadores e gráficos">
-        <div class="kpi-grid">
-          <article class="kpi-card">
-            <div class="kpi-head"><span>Total de registros</span><span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9"/></svg></span></div>
-            <strong id="kpi-total">—</strong>
-            <p id="kpi-total-detalhe">na seleção atual</p>
-          </article>
-          <article class="kpi-card kpi-erros">
-            <div class="kpi-head"><span>Erros e críticos</span><span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="M12 4 3 20h18L12 4Zm0 6v4m0 3v.5"/></svg></span></div>
-            <strong id="kpi-erros">—</strong>
-            <p id="kpi-erros-detalhe">ocorrências prioritárias</p>
-          </article>
-          <article class="kpi-card kpi-alertas">
-            <div class="kpi-head"><span>Alertas</span><span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8M10 21h4"/></svg></span></div>
-            <strong id="kpi-alertas">—</strong>
-            <p>avisos identificados</p>
-          </article>
-          <article class="kpi-card kpi-taxa">
-            <div class="kpi-head"><span>Taxa de problemas</span><span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="M4 19V9m6 10V5m6 14v-7m4 7H2"/></svg></span></div>
-            <strong id="kpi-taxa">—</strong>
-            <p id="kpi-taxa-detalhe">avisos, erros e críticos</p>
-          </article>
-        </div>
+    <section class="panel" id="historico">
+      <div class="panel-head"><div><h2>Histórico recente</h2><p class="muted">Últimas alterações no cadastro.</p></div></div>
+      <ul id="lista-historico" class="history"></ul>
+    </section>
 
-        <div class="charts-grid">
-          <article class="panel chart-panel chart-main">
-            <div class="panel-head">
-              <div>
-                <p class="panel-kicker">Volume</p>
-                <h2>Registros ao longo do tempo</h2>
-              </div>
-              <p id="resumo-pico" class="panel-note"></p>
-            </div>
-            <canvas id="grafico-tempo" height="240" role="img" aria-label="Gráfico de volume de logs ao longo do tempo"></canvas>
-          </article>
+    <footer class="footer">
+      <span>Central de Infraestrutura</span>
+      <span><strong>Isabelly Santos</strong> · Técnica em Redes de Computadores ·
+        <a href="https://www.linkedin.com/in/isabellysvantos" target="_blank" rel="noopener">LinkedIn</a> ·
+        <a href="https://github.com/isabellyyvitoria" target="_blank" rel="noopener">GitHub</a>
+      </span>
+    </footer>
+  </main>
+</div>
 
-          <article class="panel chart-panel">
-            <div class="panel-head">
-              <div>
-                <p class="panel-kicker">Distribuição</p>
-                <h2>Por gravidade</h2>
-              </div>
-            </div>
-            <div id="distribuicao-niveis" class="distribution"></div>
-          </article>
-
-          <article class="panel chart-panel">
-            <div class="panel-head">
-              <div>
-                <p class="panel-kicker">Classificação</p>
-                <h2>Principais categorias</h2>
-              </div>
-            </div>
-            <div id="distribuicao-categorias" class="distribution"></div>
-          </article>
-
-          <article class="panel chart-panel">
-            <div class="panel-head">
-              <div>
-                <p class="panel-kicker">Origem</p>
-                <h2>Fontes mais citadas</h2>
-              </div>
-            </div>
-            <div id="distribuicao-fontes" class="distribution"></div>
-          </article>
-        </div>
-      </section>
-
-      <section id="resumo-info" class="panel insights-panel oculto" aria-labelledby="titulo-leitura">
-        <div class="panel-head">
-          <div>
-            <p class="panel-kicker">Leitura rápida</p>
-            <h2 id="titulo-leitura">O que os registros mostram</h2>
-          </div>
-          <p class="panel-note">Classificação por regras, sem afirmar causa raiz.</p>
-        </div>
-        <div id="lista-insights"></div>
-      </section>
-
-      <section id="explorador" class="panel records-panel oculto" aria-labelledby="titulo-registros">
-        <div class="panel-head records-head">
-          <div>
-            <p class="panel-kicker">Explorador</p>
-            <h2 id="titulo-registros">Registros analisados</h2>
-          </div>
-          <p id="contagem-registros" class="records-count"></p>
-        </div>
-        <div id="lista-registros" class="rolagem-tabela"></div>
-        <button id="botao-mais" class="oculto button button-secondary botao-mais" type="button">Mostrar mais registros</button>
-      </section>
-
-      <section class="panel import-panel" id="colocar-log" aria-labelledby="titulo-importar">
-        <div class="panel-head">
-          <div>
-            <p class="panel-kicker">Entrada de dados</p>
-            <h2 id="titulo-importar">Importar registros</h2>
-          </div>
-          <p class="panel-note">Arquivo de até 5 MB · análise das primeiras 50.000 linhas</p>
-        </div>
-        <div class="import-grid">
-          <div id="area-soltar" class="area-soltar">
-            <span class="upload-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M12 16V5m0 0 4 4m-4-4L8 9M4 20h16"/></svg>
-            </span>
-            <strong>Arraste um arquivo de log</strong>
-            <p>Formatos aceitos: .log, .txt, .json e .ndjson</p>
-            <input id="arquivo-log" class="arquivo-oculto" type="file" accept=".log,.txt,.json,.ndjson,text/plain,application/json,application/x-ndjson">
-            <label id="botao-arquivo" class="button button-primary" for="arquivo-log">Selecionar arquivo</label>
-            <span id="arquivo-selecionado" class="arquivo-selecionado oculto">
-              <span id="nome-arquivo"></span>
-              <button id="botao-remover-arquivo" type="button">Remover</button>
-            </span>
-          </div>
-          <div class="paste-box">
-            <label for="texto-log">Ou cole o conteúdo do log</label>
-            <textarea id="texto-log" rows="7" spellcheck="false" placeholder="2026-12-29 08:05:37 ERROR [api] Falha ao conectar..." aria-label="Texto do log"></textarea>
-            <div class="acoes">
-              <button id="botao-analisar" class="button button-primary" type="button">Analisar registros</button>
-              <button id="botao-exemplo" class="button button-secondary" type="button">Carregar exemplo</button>
-              <button id="botao-limpar" class="button button-ghost" type="button">Limpar</button>
-            </div>
-          </div>
-        </div>
-        <p id="aviso-entrada" class="aviso" role="status" aria-live="polite"></p>
-      </section>
-
-      <section id="exportacao" class="panel export-panel oculto" aria-labelledby="titulo-exportar">
-        <div class="panel-head">
-          <div>
-            <p class="panel-kicker">Saída</p>
-            <h2 id="titulo-exportar">Exportar análise</h2>
-          </div>
-          <p class="panel-note">Os arquivos respeitam os filtros aplicados.</p>
-        </div>
-        <div class="export-actions">
-          <button id="exportar-md" class="button button-secondary" type="button">Relatório Markdown</button>
-          <button id="exportar-csv" class="button button-secondary" type="button">CSV</button>
-          <button id="exportar-json" class="button button-secondary" type="button">JSON</button>
-          <button id="copiar-resumo" class="button button-secondary" type="button">Copiar resumo</button>
-          <label class="caixa-selecao"><input id="mascarar-dados" type="checkbox" checked> Mascarar IPs e e-mails</label>
-        </div>
-        <p id="aviso-exportacao" class="aviso" role="status" aria-live="polite"></p>
-      </section>
-
-      <footer class="rodape">
-        <span>Transformando registros técnicos em informações mais claras para quem precisa investigar.</span>
-        <span><strong>Isabelly Santos</strong> ·
-          <a href="https://www.linkedin.com/in/isabellysvantos" target="_blank" rel="noopener">LinkedIn</a> ·
-          <a href="https://github.com/isabellyyvitoria" target="_blank" rel="noopener">GitHub</a>
-        </span>
-      </footer>
-    </main>
+<div class="overlay oculto" id="overlay">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+    <div class="modal-head">
+      <h2 id="modal-titulo">Novo equipamento</h2>
+      <button class="icon-btn" id="btn-fechar" type="button" aria-label="Fechar">×</button>
+    </div>
+    <form id="form">
+      <input type="hidden" id="f-id">
+      <div class="grid2">
+        <label>Nome *<input id="f-nome" required placeholder="Ex.: Servidor de arquivos"></label>
+        <label>Tipo *
+          <select id="f-tipo" required>
+            <option>Servidor</option><option>Switch</option><option>Roteador</option><option>Firewall</option>
+            <option>Access Point</option><option>Computador</option><option>Notebook</option><option>Impressora</option><option>Storage</option><option>Outro</option>
+          </select>
+        </label>
+        <label>Unidade *<input id="f-unidade" required placeholder="Matriz, Filial Centro..." list="unidades-lista"><datalist id="unidades-lista"></datalist></label>
+        <label>Local / setor<input id="f-local" placeholder="Sala de servidores, Financeiro..."></label>
+        <label>Hostname<input id="f-hostname" placeholder="srv-arquivos-01" spellcheck="false"></label>
+        <label>IP<input id="f-ip" placeholder="192.168.0.10" inputmode="decimal" spellcheck="false"></label>
+        <label>Sistema operacional<input id="f-so" placeholder="Windows Server, Linux, firmware..."></label>
+        <label>Responsável<input id="f-responsavel" placeholder="Equipe ou pessoa"></label>
+        <label>Patrimônio / série<input id="f-patrimonio" placeholder="PAT-0001"></label>
+        <label>Situação
+          <select id="f-status"><option>Ativo</option><option>Em manutenção</option><option>Em atenção</option><option>Inativo</option></select>
+        </label>
+      </div>
+      <label>Observações<textarea id="f-obs" rows="3" placeholder="Função do equipamento, cuidados, próximos passos..."></textarea></label>
+      <p class="erro oculto" id="form-erro" role="alert"></p>
+      <div class="form-actions">
+        <button class="btn danger oculto" id="btn-excluir" type="button">Excluir</button>
+        <span class="spacer"></span>
+        <button class="btn ghost" id="btn-cancelar" type="button">Cancelar</button>
+        <button class="btn primary" type="submit">Salvar</button>
+      </div>
+    </form>
+    <div id="detalhe-historico" class="detalhe-historico oculto">
+      <h3>Histórico deste equipamento</h3>
+      <ul id="lista-historico-item" class="history"></ul>
+    </div>
   </div>
-  <script src="script.js?v=14"></script>
+</div>
+
+<div class="overlay oculto" id="overlay-exportar">
+  <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="exportar-titulo">
+    <div class="modal-head"><h2 id="exportar-titulo">Exportar e importar</h2>
+      <button class="icon-btn" id="btn-fechar-exportar" type="button" aria-label="Fechar">×</button></div>
+    <div class="export-list">
+      <button class="btn ghost" id="exp-csv" type="button">Baixar planilha CSV</button>
+      <button class="btn ghost" id="exp-json" type="button">Baixar cópia JSON</button>
+      <label class="btn ghost file-btn">Importar cópia JSON
+        <input id="imp-json" type="file" accept=".json,application/json" hidden>
+      </label>
+      <button class="btn ghost" id="btn-restaurar" type="button">Restaurar exemplos</button>
+    </div>
+    <p class="muted">Importar substitui o cadastro atual. Baixe uma cópia antes se quiser guardar o que está aqui.</p>
+    <p class="erro oculto" id="exportar-erro" role="alert"></p>
+  </div>
+</div>
+
+<p class="toast oculto" id="toast" role="status" aria-live="polite"></p>
+<script src="script.js?v=15"></script>
 </body>
 </html>
