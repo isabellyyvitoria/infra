@@ -1,14 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-label="Analisador de Logs">
-  <rect width="1200" height="360" fill="#2b1d16"/>
-  <rect x="72" y="58" width="86" height="10" rx="5" fill="#e07a4f"/>
-  <text x="72" y="150" font-family="Arial, Helvetica, sans-serif" font-size="72" font-weight="700" fill="#fffaf4">Analisador de Logs</text>
-  <text x="74" y="205" font-family="Arial, Helvetica, sans-serif" font-size="30" fill="#e8cdbb">Erros, padrões e relatório a partir dos registros</text>
-  <g font-family="Consolas, monospace" font-size="24">
-    <rect x="74" y="248" width="470" height="58" rx="14" fill="#3a2921"/>
-    <text x="98" y="286" fill="#ff9b8a">ERROR</text>
-    <text x="205" y="286" fill="#f7eadf">[api] banco de dados</text>
-    <rect x="574" y="248" width="470" height="58" rx="14" fill="#3a2921"/>
-    <text x="598" y="286" fill="#f2c14e">WARN</text>
-    <text x="688" y="286" fill="#f7eadf">[auth] login recusado</text>
+  <rect width="1200" height="360" fill="#ffffff"/>
+  <rect x="0" y="0" width="1200" height="6" fill="#9a3b26"/>
+  <text x="72" y="104" font-family="Arial, Helvetica, sans-serif" font-size="54" font-weight="700" fill="#232323">Analisador de Logs</text>
+  <text x="74" y="148" font-family="Arial, Helvetica, sans-serif" font-size="27" fill="#5f625e">Erros, avisos e mensagens repetidas, organizados no navegador</text>
+  <g font-family="Consolas, monospace" font-size="23">
+    <text x="74" y="224" fill="#b42318">ERROR</text>
+    <text x="168" y="224" fill="#232323">[api] falha ao conectar no banco de dados</text>
+    <text x="74" y="268" fill="#8a5d00">WARN</text>
+    <text x="168" y="268" fill="#232323">[auth] tentativa de login recusada</text>
+    <text x="74" y="312" fill="#33663f">INFO</text>
+    <text x="168" y="312" fill="#232323">[web] serviço iniciado</text>
   </g>
 </svg>
