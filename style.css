@@ -235,3 +235,46 @@ thead th{background:#0e1a20}
   .rel-lista{flex-direction:column}
   .rel-lista .row-btn{width:100%;text-align:left}
 }
+
+/* Aperfeiçoamento: gráficos interativos, setores, ficha, etapas e linha do tempo */
+.charts{grid-template-columns:repeat(4,1fr)}
+.dica-grafico{font-size:13px;margin-top:-8px}
+.bar-btn{appearance:none;background:none;border:1px solid transparent;border-radius:10px;padding:7px 8px;font:inherit;color:var(--text);cursor:pointer;text-align:left;width:100%}
+.bar-btn:hover{border-color:var(--line);background:var(--panel2)}
+.bar-btn.ativo{border-color:var(--accent);background:#12352b}
+.bar-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.setores-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.setor-card{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--panel2)}
+.setor-head{appearance:none;background:none;border:0;color:var(--text);font:inherit;text-align:left;cursor:pointer;padding:2px 0 8px;width:100%}
+.setor-head strong{display:block;font-size:15px}
+.setor-head span{color:var(--muted);font-size:13px}
+.setor-head:hover strong{color:var(--accent)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;background:var(--muted)}
+.dot.ativo{background:var(--ok)} .dot.manutencao{background:var(--warn)} .dot.atencao{background:#fb923c} .dot.inativo{background:var(--bad)}
+.detalhe-resumo{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px}
+.mini-card{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--panel2);display:flex;flex-direction:column;gap:4px}
+.mini-card span:first-child{color:var(--muted);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+.mini-card strong{font-size:16px}
+.mini-card small{color:var(--muted)}
+.etapas{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 12px}
+.etapa{border:1px solid var(--line);border-radius:99px;padding:6px 12px;font-size:13px;font-weight:650;color:var(--muted)}
+.etapa.feita{color:var(--ok);border-color:var(--accent-dark)}
+.etapa.atual{color:#fff;background:var(--accent-dark);border-color:var(--accent-dark)}
+.etapa.cancelada{color:var(--bad)}
+.etapa-seta{color:var(--muted)}
+.comentario-form{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.comentario-form label{display:flex;flex-direction:column;gap:6px;font-size:13.5px;font-weight:600;color:var(--muted)}
+.comentario-form input,.comentario-form textarea{background:#0a151a;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:10px 12px;font:inherit;font-weight:400}
+.ultimo-comentario{font-style:italic}
+.history.timeline{position:relative;margin-left:7px;padding-left:20px;border-left:2px solid var(--line)}
+.history.timeline li{position:relative;border-bottom:0;padding:8px 2px}
+.history.timeline li::before{content:"";position:absolute;left:-27px;top:14px;width:10px;height:10px;border-radius:50%;background:var(--accent);border:2px solid var(--panel)}
+@media (max-width:1100px){.charts{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:900px){
+  .charts{grid-template-columns:1fr}
+  .setores-grid{grid-template-columns:1fr}
+  .detalhe-resumo{grid-template-columns:1fr 1fr}
+  .etapas{gap:6px}.etapa{font-size:12.5px;padding:6px 10px}
+  .comentario-form .btn{width:100%;min-height:50px}
+  .history.timeline li::before{top:12px}
+}

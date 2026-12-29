@@ -264,4 +264,42 @@ salvarEstado(storage, { itens: [antigo, novoServidor], auditoria: [], manutencoe
 ok(carregarEstado(storage).itens[0].aquisicao === '2023-01-10', 'aquisição e garantia persistem no navegador');
 ok(alertasGarantia([], hoje).length === 0 && cicloDeVida(criarEquipamento({ nome: 'X', unidade: 'Matriz', status: 'Ativo' }, t0, 'eq-x')).etapaAtual === 'Em operação', 'central zerada sem alertas e ciclo inicial em operação');
 
-console.log(`Ficha completa, garantias, ciclo de vida e relacionamentos: ${total} verificações aprovadas no total.`);
+ok(total === 112, 'base da versão 19 preservada');
+
+// Aperfeiçoamento: gráficos/filtros, setores, comentários, etapas e relacionamentos
+const { agruparPorSetor, TIPOS_REDE, ETAPAS_MANUTENCAO, proximaEtapaManutencao, avancarEtapaManutencao, adicionarComentarioManutencao } =
+  require('../script.js');
+ok(filtrar(itens, { garantia: 'vencida', hoje }).length === 2, 'filtro de garantia vencida (inativo também aparece na lista)');
+ok(filtrar(itens, { garantia: 'vencendo', hoje }).length === 1, 'filtro de garantia vencendo');
+ok(filtrar(itens, { garantia: 'sem-garantia', hoje }).length === 0, 'filtro sem garantia registrada');
+ok(filtrar(itens, { garantia: 'vigente', hoje }).length === 8, 'filtro de garantia vigente');
+const setores = agruparPorSetor(itens);
+ok(setores.reduce((soma, g) => soma + g.total, 0) === itens.length, 'setores somam todo o parque');
+ok(setores.find((g) => g.unidade === 'Matriz' && g.setor === 'Sala de servidores').total === 3, 'setor da matriz agrupa servidores e storage');
+ok(setores.every((g) => g.ativos + g.atencao + g.inativos === g.total), 'contagens por setor fecham');
+ok(agruparPorSetor([]).length === 0, 'central zerada sem setores');
+ok(indicadores(itens, hoje).setoresDetalhados.length === setores.length && indicadores(itens, hoje).disponibilidade === Math.round(r.ativos / r.total * 100), 'indicadores trazem setores e disponibilidade geral');
+const relRede = relacionados(itens[0], itens);
+ok(relRede.redeUnidade.some((i) => i.tipo === 'Switch') && TIPOS_REDE.includes('Firewall'), 'relacionados destacam equipamentos de rede da unidade');
+ok(relacionados(itens[5], itens).computadoresUnidade.length === 0 && relacionados(itens[8], itens).mesmaUnidade.length >= 1, 'computadores vinculados à unidade identificados');
+ok(ETAPAS_MANUTENCAO.length === 4 && proximaEtapaManutencao('Aberta') === 'Em atendimento', 'etapas da manutenção em ordem');
+ok(proximaEtapaManutencao('Aguardando peça/terceiro') === 'Concluída' && proximaEtapaManutencao('Concluída') === null && proximaEtapaManutencao('Cancelada') === null, 'última etapa e cancelada não avançam');
+let fluxo = criarManutencao({ equipamentoId: 'ex-1', titulo: 'Revisar compartilhamento', descricao: '', responsavel: 'Infra', prioridade: 'Média', status: 'Aberta', prazo: '' }, itens[0], t0, 'man-fluxo');
+fluxo = avancarEtapaManutencao(fluxo, t1).manutencao;
+ok(fluxo.status === 'Em atendimento' && fluxo.historico.length === 2, 'avançar etapa registra no histórico');
+fluxo = adicionarComentarioManutencao(fluxo, { autor: 'Isabelly', texto: 'Testei o acesso e voltou.' }, t1).manutencao;
+ok(fluxo.comentarios.length === 1 && fluxo.comentarios[0].autor === 'Isabelly', 'comentário registrado com autor');
+ok(fluxo.historico.at(-1).acao === 'manutencao-comentario', 'comentário entra na linha do tempo');
+let erroComentario = '';
+try { adicionarComentarioManutencao(fluxo, { autor: 'X', texto: '   ' }, t1); } catch (e) { erroComentario = e.message; }
+ok(erroComentario.includes('Escreva o comentário'), 'comentário vazio recusado');
+fluxo = avancarEtapaManutencao(avancarEtapaManutencao(fluxo, t2).manutencao, t2).manutencao;
+ok(fluxo.status === 'Concluída' && fluxo.concluidaEm === t2 && fluxo.comentarios.length === 1, 'fluxo completo até concluir preserva comentários');
+const copiaComentarios = normalizarImportacao(JSON.parse(exportarJSON(itens, [], t2, [fluxo])), t2);
+ok(copiaComentarios.manutencoes[0].comentarios[0].texto.includes('Testei o acesso'), 'cópia JSON restaura comentários');
+ok(gerarCSVManutencoes([fluxo]).includes('Último comentário') && gerarCSVManutencoes([fluxo]).includes('Testei o acesso'), 'CSV de manutenções traz comentários');
+ok(exemplosManutencoes(itens, t0).every((m) => (m.comentarios || []).length === 1), 'exemplos de manutenção têm comentário de andamento');
+ok(gerarRelatorio(itens, [fluxo], '2026-12-29T22:00:00.000Z').includes('Equipamentos por setor'), 'relatório traz equipamentos por setor');
+ok(resumoManutencoes([fluxo], hoje).comentarios === 1, 'resumo conta comentários');
+
+console.log(`Aperfeiçoamento (gráficos interativos, setores, ficha, comentários, etapas e linha do tempo): ${total} verificações aprovadas no total.`);

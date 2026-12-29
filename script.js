@@ -28,13 +28,14 @@ function normalizarTexto(s) {
   return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 }
 
-function filtrar(itens, { busca = '', unidade = '', tipo = '', status = '', setor = '' } = {}) {
+function filtrar(itens, { busca = '', unidade = '', tipo = '', status = '', setor = '', garantia = '', hoje = '' } = {}) {
   const termo = normalizarTexto(busca.trim());
   return itens.filter((i) => {
     if (unidade && i.unidade !== unidade) return false;
     if (tipo && i.tipo !== tipo) return false;
     if (status && i.status !== status) return false;
     if (setor && i.local !== setor) return false;
+    if (garantia && situacaoGarantia(i, hoje || undefined).estado !== garantia) return false;
     if (!termo) return true;
     const texto = normalizarTexto([i.nome, i.tipo, i.unidade, i.local, i.hostname, i.ip, i.so, i.responsavel, i.patrimonio].join(' '));
     return termo.split(/\s+/).every((p) => texto.includes(p));
@@ -113,14 +114,42 @@ function resumoGarantias(itens, hoje) {
   };
 }
 
+const TIPOS_REDE = ['Switch', 'Roteador', 'Firewall', 'Access Point'];
+
 function relacionados(item, itens) {
   const outros = itens.filter((i) => i.id !== item.id);
+  const mesmoSetor = item.local ? outros.filter((i) => i.unidade === item.unidade && i.local === item.local) : [];
+  const mesmaUnidade = outros.filter((i) => i.unidade === item.unidade && !(item.local && i.local === item.local));
   return {
-    mesmoSetor: item.local ? outros.filter((i) => i.unidade === item.unidade && i.local === item.local) : [],
-    mesmaUnidade: outros.filter((i) => i.unidade === item.unidade && !(item.local && i.local === item.local)),
+    mesmoSetor,
+    mesmaUnidade,
+    redeSetor: mesmoSetor.filter((i) => TIPOS_REDE.includes(i.tipo)),
+    redeUnidade: mesmaUnidade.filter((i) => TIPOS_REDE.includes(i.tipo)),
+    computadoresUnidade: [...mesmoSetor, ...mesmaUnidade].filter((i) => i.tipo === 'Computador' || i.tipo === 'Notebook'),
     substituto: item.substituidoPorId ? itens.find((i) => i.id === item.substituidoPorId) || null : null,
     substitui: outros.filter((i) => i.substituidoPorId === item.id),
   };
+}
+
+/* Equipamentos agrupados por unidade e setor, para a visão por setor. */
+function agruparPorSetor(itens) {
+  const mapa = new Map();
+  for (const i of itens) {
+    const setor = i.local || 'Sem setor informado';
+    const chave = i.unidade + '\u0000' + setor;
+    if (!mapa.has(chave)) mapa.set(chave, { unidade: i.unidade, setor, itens: [] });
+    mapa.get(chave).itens.push(i);
+  }
+  return [...mapa.values()]
+    .map((g) => ({
+      ...g,
+      total: g.itens.length,
+      ativos: g.itens.filter((i) => i.status === 'Ativo').length,
+      atencao: g.itens.filter((i) => i.status === 'Em manutenção' || i.status === 'Em atenção').length,
+      inativos: g.itens.filter((i) => FORA_DE_OPERACAO.includes(i.status)).length,
+      itens: [...g.itens].sort((a, b) => a.nome.localeCompare(b.nome)),
+    }))
+    .sort((a, b) => a.unidade.localeCompare(b.unidade) || b.total - a.total || a.setor.localeCompare(b.setor));
 }
 
 const ETAPA_POR_STATUS = {
@@ -283,6 +312,9 @@ function indicadores(itens, hoje) {
     porUnidade,
     porTipo: contarPor(itens, 'tipo').map((d) => ({ ...d, pct: pct(d.total) })),
     garantias: resumoGarantias(itens, hoje),
+    disponibilidade: pct(itens.filter((i) => i.status === 'Ativo').length),
+    setores: new Set(itens.map((i) => i.local).filter(Boolean)).size,
+    setoresDetalhados: agruparPorSetor(itens),
     porSetor: contarPor(itens.filter((i) => i.local), 'local').map((d) => ({ ...d, pct: pct(d.total) })),
     porStatus: STATUS.map((nome) => {
       const t = itens.filter((i) => i.status === nome).length;
@@ -316,6 +348,7 @@ function criarManutencao(dados, equipamento, agora, id) {
     responsavel: dados.responsavel.trim(), prioridade: dados.prioridade,
     status: dados.status, prazo: dados.prazo || '',
     abertaEm: agora, concluidaEm: dados.status === 'Concluída' ? agora : '',
+    comentarios: Array.isArray(dados.comentarios) ? dados.comentarios : [],
     historico: [{ quando: agora, acao: 'manutencao-aberta', texto: `Manutenção aberta: ${dados.titulo.trim()} (responsável: ${dados.responsavel.trim()}).`, mudancas: [] }],
   };
 }
@@ -329,7 +362,7 @@ function atualizarManutencao(manutencao, dados, agora) {
   const mudancas = CAMPOS_MANUTENCAO
     .filter(([campo]) => String(manutencao[campo] ?? '') !== String(dados[campo] ?? ''))
     .map(([campo, rotulo]) => ({ campo, rotulo, de: manutencao[campo] || '—', para: dados[campo] || '—' }));
-  const atualizada = { ...manutencao, ...dados, historico: [...(manutencao.historico || [])] };
+  const atualizada = { ...manutencao, ...dados, comentarios: dados.comentarios || manutencao.comentarios || [], historico: [...(manutencao.historico || [])] };
   atualizada.concluidaEm = dados.status === 'Concluída' ? (manutencao.concluidaEm || agora) : '';
   atualizada.historico.push({
     quando: agora,
@@ -340,6 +373,36 @@ function atualizarManutencao(manutencao, dados, agora) {
     mudancas,
   });
   return { manutencao: atualizada, mudancas };
+}
+
+const ETAPAS_MANUTENCAO = ['Aberta', 'Em atendimento', 'Aguardando peça/terceiro', 'Concluída'];
+
+function proximaEtapaManutencao(status) {
+  const idx = ETAPAS_MANUTENCAO.indexOf(status);
+  return idx >= 0 && idx < ETAPAS_MANUTENCAO.length - 1 ? ETAPAS_MANUTENCAO[idx + 1] : null;
+}
+
+function avancarEtapaManutencao(manutencao, agora) {
+  const proxima = proximaEtapaManutencao(manutencao.status);
+  if (!proxima) return { manutencao, mudancas: [], etapa: null };
+  const resultado = atualizarManutencao(manutencao, { ...manutencao, status: proxima }, agora);
+  return { ...resultado, etapa: proxima };
+}
+
+function adicionarComentarioManutencao(manutencao, { autor = '', texto = '' } = {}, agora) {
+  const limpo = String(texto || '').trim();
+  if (!limpo) throw new Error('Escreva o comentário antes de adicionar.');
+  const comentario = { autor: String(autor || '').trim() || manutencao.responsavel || 'Equipe', texto: limpo, quando: agora };
+  const atualizada = {
+    ...manutencao,
+    comentarios: [...(manutencao.comentarios || []), comentario],
+    historico: [...(manutencao.historico || []), {
+      quando: agora, acao: 'manutencao-comentario',
+      texto: `Comentário de ${comentario.autor} na manutenção “${manutencao.titulo}”: ${limpo}`,
+      mudancas: [],
+    }],
+  };
+  return { manutencao: atualizada, comentario };
 }
 
 function resumoManutencoes(manutencoes, hoje) {
@@ -353,6 +416,7 @@ function resumoManutencoes(manutencoes, hoje) {
     concluidas: manutencoes.filter((m) => m.status === 'Concluída').length,
     canceladas: manutencoes.filter((m) => m.status === 'Cancelada').length,
     vencidas: manutencoes.filter((m) => manutencaoPendente(m) && m.prazo && m.prazo < dataHoje).length,
+    comentarios: manutencoes.reduce((soma, m) => soma + (m.comentarios || []).length, 0),
   };
 }
 
@@ -374,8 +438,8 @@ function filtrarManutencoes(manutencoes, { busca = '', status = '', prioridade =
 }
 
 function gerarCSVManutencoes(manutencoes) {
-  const cabecalho = ['Solicitação', 'Equipamento', 'Categoria', 'Unidade', 'Patrimônio', 'Responsável', 'Prioridade', 'Situação', 'Prazo', 'Aberta em', 'Concluída em', 'Descrição'];
-  const linhas = manutencoes.map((m) => [m.titulo, m.equipamentoNome, m.equipamentoTipo, m.unidade, m.patrimonio, m.responsavel, m.prioridade, m.status, m.prazo, m.abertaEm, m.concluidaEm, m.descricao].map(escaparCSV).join(';'));
+  const cabecalho = ['Solicitação', 'Equipamento', 'Categoria', 'Unidade', 'Patrimônio', 'Responsável', 'Prioridade', 'Situação', 'Prazo', 'Aberta em', 'Concluída em', 'Descrição', 'Comentários', 'Último comentário'];
+  const linhas = manutencoes.map((m) => [m.titulo, m.equipamentoNome, m.equipamentoTipo, m.unidade, m.patrimonio, m.responsavel, m.prioridade, m.status, m.prazo, m.abertaEm, m.concluidaEm, m.descricao, (m.comentarios || []).length, (m.comentarios || []).length ? m.comentarios[m.comentarios.length - 1].texto : ''].map(escaparCSV).join(';'));
   return '\ufeff' + [cabecalho.join(';'), ...linhas].join('\r\n');
 }
 
@@ -394,13 +458,16 @@ function gerarRelatorio(itens, manutencoes, agora) {
     '| Unidade | Total | Ativos | Em atenção | Inativos | Disponibilidade declarada |',
     '| --- | ---: | ---: | ---: | ---: | ---: |',
     ...(ind.porUnidade.length ? ind.porUnidade.map((u) => `| ${u.nome} | ${u.total} | ${u.ativos} | ${u.atencao} | ${u.inativos} | ${u.pctAtivos}% |`) : ['| — | 0 | 0 | 0 | 0 | 0% |']),
+    '', '### Equipamentos por setor', '',
+    ...(ind.setoresDetalhados.length ? ind.setoresDetalhados.map((g) => `- ${g.unidade} · ${g.setor}: ${g.total} (${g.ativos} ativo(s), ${g.atencao} em atenção, ${g.inativos} inativo(s))`) : ['- Sem equipamentos cadastrados.']),
     '', '### Equipamentos por categoria', '',
     ...(ind.porTipo.length ? ind.porTipo.map((d) => `- ${d.nome}: ${d.total} (${d.pct}%)`) : ['- Sem equipamentos cadastrados.']),
     '', '## Manutenção', '',
     `- Pendentes: ${man.pendentes} (${man.abertas} abertas, ${man.emAtendimento} em atendimento, ${man.aguardando} aguardando peça/terceiro)`,
     `- Vencidas: ${man.vencidas}`,
     `- Concluídas: ${man.concluidas}`,
-    `- Canceladas: ${man.canceladas}`, '',
+    `- Canceladas: ${man.canceladas}`,
+    `- Comentários registrados: ${man.comentarios}`, '',
     '### Manutenções pendentes', '',
   ];
   const alertas = alertasGarantia(itens, String(agora).slice(0, 10));
@@ -432,8 +499,15 @@ function exemplosManutencoes(itens, agora) {
     ['ex-8', 'Trocar kit de fusão', 'Troca agendada do kit de fusão da impressora.', 'Suporte', 'Alta', 'Aguardando peça/terceiro', ''],
     ['ex-11', 'Trocar bateria do notebook reserva', 'Notebook aguardando bateria nova para voltar ao uso.', 'Suporte', 'Baixa', 'Em atendimento', ''],
   ];
-  return pedidos.filter(([id]) => porId[id]).map(([id, titulo, descricao, responsavel, prioridade, status, prazo], idx) =>
-    criarManutencao({ equipamentoId: id, titulo, descricao, responsavel, prioridade, status, prazo }, porId[id], agora, 'man-ex-' + (idx + 1)));
+  const comentariosExemplo = [
+    'Testei outro canal e melhorou pouco; vou reposicionar o equipamento.',
+    'Peça solicitada; aguardando entrega para concluir a troca.',
+    'Bateria nova separada no almoxarifado.',
+  ];
+  return pedidos.filter(([id]) => porId[id]).map(([id, titulo, descricao, responsavel, prioridade, status, prazo], idx) => {
+    const criada = criarManutencao({ equipamentoId: id, titulo, descricao, responsavel, prioridade, status, prazo }, porId[id], agora, 'man-ex-' + (idx + 1));
+    return adicionarComentarioManutencao(criada, { autor: responsavel, texto: comentariosExemplo[idx] }, agora).manutencao;
+  });
 }
 
 function normalizarImportacao(dados, agora) {
@@ -485,6 +559,9 @@ function normalizarImportacao(dados, agora) {
       prioridade: PRIORIDADES.includes(m.prioridade) ? m.prioridade : 'Média', status,
       prazo: /^\d{4}-\d{2}-\d{2}$/.test(m.prazo || '') ? m.prazo : '',
       abertaEm: m.abertaEm || agora, concluidaEm: status === 'Concluída' ? (m.concluidaEm || agora) : '',
+      comentarios: (Array.isArray(m.comentarios) ? m.comentarios : [])
+        .filter((c) => c && typeof c.texto === 'string' && c.texto.trim())
+        .map((c) => ({ autor: String(c.autor || 'Equipe'), texto: c.texto.trim(), quando: c.quando || agora })),
       historico: Array.isArray(m.historico) && m.historico.length ? m.historico
         : [{ quando: agora, acao: 'importacao', texto: 'Manutenção importada de cópia JSON.', mudancas: [] }],
     };
@@ -493,7 +570,7 @@ function normalizarImportacao(dados, agora) {
 }
 
 function exportarJSON(itens, auditoria, agora, manutencoes = []) {
-  return JSON.stringify({ versao: 4, exportadoEm: agora, itens, auditoria, manutencoes }, null, 2);
+  return JSON.stringify({ versao: 5, exportadoEm: agora, itens, auditoria, manutencoes }, null, 2);
 }
 
 function desserializarEstado(bruto) {
@@ -517,7 +594,7 @@ function salvarEstado(storage, estado) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { STATUS, FORA_DE_OPERACAO, CATEGORIAS, dataValida, diasEntre, situacaoGarantia, alertasGarantia, resumoGarantias, relacionados, cicloDeVida, STATUS_MANUTENCAO, PRIORIDADES, CHAVE, CAMPOS, manutencaoPendente, validarManutencao, criarManutencao, atualizarManutencao, resumoManutencoes, filtrarManutencoes, gerarCSVManutencoes, gerarRelatorio, exemplosManutencoes, validarIP, validarHostname, filtrar, contarPor, resumo, indicadores, diferencas, criarEquipamento, editarEquipamento, excluirEquipamento, normalizarImportacao, exportarJSON, desserializarEstado, carregarEstado, salvarEstado, ipDuplicado, hostnameDuplicado, validarEquipamento, gerarCSV, exemplos };
+  module.exports = { TIPOS_REDE, agruparPorSetor, ETAPAS_MANUTENCAO, proximaEtapaManutencao, avancarEtapaManutencao, adicionarComentarioManutencao, STATUS, FORA_DE_OPERACAO, CATEGORIAS, dataValida, diasEntre, situacaoGarantia, alertasGarantia, resumoGarantias, relacionados, cicloDeVida, STATUS_MANUTENCAO, PRIORIDADES, CHAVE, CAMPOS, manutencaoPendente, validarManutencao, criarManutencao, atualizarManutencao, resumoManutencoes, filtrarManutencoes, gerarCSVManutencoes, gerarRelatorio, exemplosManutencoes, validarIP, validarHostname, filtrar, contarPor, resumo, indicadores, diferencas, criarEquipamento, editarEquipamento, excluirEquipamento, normalizarImportacao, exportarJSON, desserializarEstado, carregarEstado, salvarEstado, ipDuplicado, hostnameDuplicado, validarEquipamento, gerarCSV, exemplos };
 }
 
 /* ---------------- Interface ---------------- */
@@ -572,15 +649,16 @@ if (typeof document !== 'undefined') {
     if (atual && !valores.includes(atual)) select.value = '';
   }
 
-  function desenharBarras(el, dados, classeDe) {
+  function desenharBarras(el, dados, classeDe, acao, ativo) {
     if (!dados.length) { el.innerHTML = '<p class="vazio">Sem dados ainda.</p>'; return; }
     const maior = Math.max(...dados.map((d) => d.total));
     el.innerHTML = dados.map((d) => `
-      <div class="bar-row">
-        <span class="nome" title="${esc(d.nome)}">${esc(d.nome)}</span>
+      <button class="bar-row bar-btn${ativo === d.nome ? ' ativo' : ''}" type="button" data-grafico="${esc(acao || '')}" data-valor="${esc(d.nome)}"
+        title="Filtrar equipamentos: ${esc(d.nome)} (${d.total})" aria-pressed="${ativo === d.nome}">
+        <span class="nome">${esc(d.nome)}</span>
         <span class="valor">${d.total}${d.pct !== undefined ? ` <small>(${d.pct}%)</small>` : ''}</span>
         <span class="bar-track"><span class="bar-fill ${classeDe ? classeDe(d.nome) : ''}" style="width:${Math.round(d.total / maior * 100)}%"></span></span>
-      </div>`).join('');
+      </button>`).join('');
   }
 
   function render() {
@@ -591,6 +669,9 @@ if (typeof document !== 'undefined') {
     $('kpi-ativos').textContent = r.ativos;
     $('kpi-atencao').textContent = r.atencao;
     $('kpi-inativos').textContent = r.inativos;
+    $('kpi-ativos-detalhe').textContent = r.total ? `${Math.round(r.ativos / r.total * 100)}% do parque em operação` : 'em operação';
+    $('kpi-atencao-detalhe').textContent = r.atencao ? 'manutenção ou alerta — clique no gráfico' : 'nenhum em atenção';
+    $('kpi-inativos-detalhe').textContent = r.inativos ? `${r.desativados} desativado(s) · ${r.substituidos} substituído(s)` : 'fora de operação';
     const rm = resumoManutencoes(manutencoes);
     $('kpi-manutencoes').textContent = rm.pendentes;
     $('kpi-manutencoes-detalhe').textContent = rm.total === 0 ? 'nenhuma solicitação'
@@ -606,10 +687,20 @@ if (typeof document !== 'undefined') {
     $('lista-garantias').innerHTML = alertas.length
       ? alertas.map(({ item, garantia }) => `<li><time>${esc(formatarPrazo(item.garantiaAte))}</time><span><button class="nome-btn" type="button" data-detalhe="${esc(item.id)}">${esc(item.nome)}</button> <span class="detalhe-inline">${esc(item.unidade)}${item.local ? ' · ' + esc(item.local) : ''}</span> — <span class="pill ${classeGarantia(garantia.estado)}">${esc(garantia.rotulo)}</span></span></li>`).join('')
       : '<li>Nenhum alerta de garantia. Equipamentos em operação estão com garantia vigente ou sem vencimento próximo.</li>';
-    desenharBarras($('grafico-unidades'), ind.porUnidade.map((u) => ({ nome: u.nome, total: u.total, pct: u.participacao })));
-    desenharBarras($('grafico-tipos'), ind.porTipo.slice(0, 6), () => 'info');
+    desenharBarras($('grafico-unidades'), ind.porUnidade.map((u) => ({ nome: u.nome, total: u.total, pct: u.participacao })), null, 'unidade', $('filtro-unidade').value);
+    desenharBarras($('grafico-tipos'), ind.porTipo.slice(0, 6), () => 'info', 'tipo', $('filtro-tipo').value);
+    desenharBarras($('grafico-setores'), ind.porSetor.slice(0, 6), () => '', 'setor', $('filtro-setor').value);
     desenharBarras($('grafico-status'), ind.porStatus,
-      (nome) => ({ 'Ativo': 'ok', 'Em manutenção': 'warn', 'Em atenção': 'warn', 'Inativo': 'bad' }[nome] || ''));
+      (nome) => ({ 'Ativo': 'ok', 'Em manutenção': 'warn', 'Em atenção': 'warn', 'Inativo': 'bad' }[nome] || ''), 'status', $('filtro-status').value);
+    $('lista-setores').innerHTML = ind.setoresDetalhados.length
+      ? ind.setoresDetalhados.map((g) => `<article class="setor-card">
+          <button class="setor-head" type="button" data-setor-unidade="${esc(g.unidade)}" data-setor-nome="${esc(g.setor)}" title="Filtrar por este setor">
+            <strong>${esc(g.unidade)} · ${esc(g.setor)}</strong>
+            <span>${g.total} equipamento(s) · ${g.ativos} ativo(s)${g.atencao ? ` · ${g.atencao} em atenção` : ''}${g.inativos ? ` · ${g.inativos} inativo(s)` : ''}</span>
+          </button>
+          <div class="rel-lista">${g.itens.map((i) => `<button class="row-btn" type="button" data-detalhe-setor="${esc(i.id)}"><span class="dot ${classeStatus(i.status)}"></span>${esc(i.nome)} <span class="detalhe-inline">${esc(i.tipo)}</span></button>`).join('')}</div>
+        </article>`).join('')
+      : '<p class="vazio">Sem setores ainda. Cadastre o primeiro equipamento com local/setor para montar esta visão.</p>';
     $('tbody-unidades').innerHTML = ind.porUnidade.length
       ? ind.porUnidade.map((u) => `<tr>
           <td><span class="nome">${esc(u.nome)}</span></td>
@@ -633,6 +724,7 @@ if (typeof document !== 'undefined') {
       tipo: $('filtro-tipo').value,
       status: $('filtro-status').value,
       setor: $('filtro-setor').value,
+      garantia: $('filtro-garantia').value,
     }).sort((a, b) => a.unidade.localeCompare(b.unidade) || a.nome.localeCompare(b.nome));
 
     const zerado = itens.length === 0;
@@ -678,13 +770,13 @@ if (typeof document !== 'undefined') {
     const hoje = new Date().toISOString().slice(0, 10);
     $('tbody-manutencao').innerHTML = manutencoesVisiveis.map((m) => `
       <tr>
-        <td><span class="nome">${esc(m.titulo)}</span>${m.descricao ? `<span class="detalhe">${esc(m.descricao)}</span>` : ''}<span class="detalhe">Aberta em ${esc(formatarData(m.abertaEm))}${m.concluidaEm ? ' · concluída em ' + esc(formatarData(m.concluidaEm)) : ''}</span></td>
+        <td><span class="nome">${esc(m.titulo)}</span>${m.descricao ? `<span class="detalhe">${esc(m.descricao)}</span>` : ''}<span class="detalhe">Aberta em ${esc(formatarData(m.abertaEm))}${m.concluidaEm ? ' · concluída em ' + esc(formatarData(m.concluidaEm)) : ''}${(m.comentarios || []).length ? ` · ${(m.comentarios || []).length} comentário(s)` : ''}</span>${(m.comentarios || []).length ? `<span class="detalhe ultimo-comentario">“${esc(m.comentarios[m.comentarios.length - 1].texto)}” — ${esc(m.comentarios[m.comentarios.length - 1].autor)}</span>` : ''}</td>
         <td data-rotulo="Equipamento">${esc(m.equipamentoNome)}<span class="detalhe">${esc(m.equipamentoTipo)} · ${esc(m.unidade)}${m.patrimonio ? ' · ' + esc(m.patrimonio) : ''}</span></td>
         <td data-rotulo="Responsável">${esc(m.responsavel)}</td>
         <td data-rotulo="Prioridade"><span class="pill ${classePrioridade(m.prioridade)}">${esc(m.prioridade)}</span></td>
         <td data-rotulo="Situação"><span class="pill ${classeManutencao(m.status)}">${esc(m.status)}</span></td>
         <td data-rotulo="Prazo"><span class="${manutencaoPendente(m) && m.prazo && m.prazo < hoje ? 'prazo-vencido' : ''}">${esc(formatarPrazo(m.prazo))}${manutencaoPendente(m) && m.prazo && m.prazo < hoje ? ' · vencido' : ''}</span></td>
-        <td><span class="acoes">${manutencaoPendente(m) ? `<button class="row-btn" type="button" data-concluir-manutencao="${esc(m.id)}">Concluir</button>` : ''}<button class="row-btn" type="button" data-editar-manutencao="${esc(m.id)}">Editar</button></span></td>
+        <td><span class="acoes">${proximaEtapaManutencao(m.status) && m.status !== 'Aguardando peça/terceiro' ? `<button class="row-btn" type="button" data-avancar-manutencao="${esc(m.id)}" title="Avançar para ${esc(proximaEtapaManutencao(m.status))}">Avançar etapa</button>` : ''}${manutencaoPendente(m) ? `<button class="row-btn" type="button" data-concluir-manutencao="${esc(m.id)}">Concluir</button>` : ''}<button class="row-btn" type="button" data-editar-manutencao="${esc(m.id)}">Editar</button></span></td>
       </tr>`).join('');
 
     const recentes = [
@@ -711,6 +803,22 @@ if (typeof document !== 'undefined') {
     $('detalhe-titulo').textContent = item.nome;
     $('detalhe-sub').innerHTML = `${esc(item.tipo)} · ${esc(item.unidade)} · <span class="pill ${classeStatus(item.status)}">${esc(item.status)}</span>`;
     const garantia = situacaoGarantia(item);
+    const manutDoItem = manutencoes.filter((m) => m.equipamentoId === item.id);
+    const relResumo = relacionados(item, itens);
+    const totalRel = relResumo.mesmoSetor.length + relResumo.mesmaUnidade.length;
+    const ultimaAlteracao = [...(item.historico || [])].sort((a, b) => String(b.quando).localeCompare(String(a.quando)))[0];
+    const idade = item.aquisicao && dataValida(item.aquisicao)
+      ? (() => { const dias = diasEntre(item.aquisicao, new Date().toISOString().slice(0, 10)); return dias >= 365 ? `${Math.floor(dias / 365)} ano(s) e ${Math.floor(dias % 365 / 30)} mês(es)` : `${Math.max(dias, 0)} dia(s)`; })()
+      : 'sem data de aquisição';
+    const pctGarantia = item.aquisicao && item.garantiaAte && dataValida(item.aquisicao) && dataValida(item.garantiaAte) && diasEntre(item.aquisicao, item.garantiaAte) > 0
+      ? Math.min(100, Math.max(0, Math.round(diasEntre(item.aquisicao, new Date().toISOString().slice(0, 10)) / diasEntre(item.aquisicao, item.garantiaAte) * 100)))
+      : null;
+    $('detalhe-resumo').innerHTML = `
+      <div class="mini-card"><span>Idade do equipamento</span><strong>${esc(idade)}</strong></div>
+      <div class="mini-card"><span>Garantia</span><strong>${esc(garantia.rotulo)}</strong>${pctGarantia !== null ? `<span class="bar-track"><span class="bar-fill ${garantia.estado === 'vencida' ? 'bad' : garantia.estado === 'vencendo' ? 'warn' : 'ok'}" style="width:${pctGarantia}%"></span></span><small>${pctGarantia}% do período de garantia</small>` : ''}</div>
+      <div class="mini-card"><span>Manutenções</span><strong>${manutDoItem.filter(manutencaoPendente).length} pendente(s)</strong><small>${manutDoItem.filter((m) => m.status === 'Concluída').length} concluída(s) · ${manutDoItem.reduce((soma, m) => soma + (m.comentarios || []).length, 0)} comentário(s)</small></div>
+      <div class="mini-card"><span>Relacionados</span><strong>${totalRel} equipamento(s)</strong><small>${relResumo.redeSetor.length + relResumo.redeUnidade.length} de rede na mesma estrutura</small></div>
+      <div class="mini-card"><span>Última alteração</span><strong>${ultimaAlteracao ? esc(formatarData(ultimaAlteracao.quando)) : '—'}</strong><small>${ultimaAlteracao ? esc(ultimaAlteracao.texto) : ''}</small></div>`;
     const linhas = [
       ['Unidade', item.unidade], ['Local / setor', item.local], ['Hostname', item.hostname],
       ['IP', item.ip], ['Sistema operacional', item.so], ['Responsável', item.responsavel],
@@ -729,18 +837,26 @@ if (typeof document !== 'undefined') {
       ? ciclo.eventos.map((ev) => `<li><span class="ciclo-etapa">${esc(ev.etapa)}</span><span class="ciclo-texto">${esc(ev.texto)}</span><time>${esc(formatarData(ev.quando))}</time></li>`).join('')
       : '<li>Sem eventos registrados ainda.</li>';
     const rel = relacionados(item, itens);
-    const grupoRel = (titulo, lista) => lista.length
-      ? `<p class="rel-titulo">${esc(titulo)}</p><div class="rel-lista">${lista.map((i) => `<button class="row-btn" type="button" data-relacionado="${esc(i.id)}">${esc(i.nome)} <span class="detalhe-inline">${esc(i.tipo)} · ${esc(i.status)}</span></button>`).join('')}</div>`
-      : '';
+    const vistos = new Set();
+    const grupoRel = (titulo, lista) => {
+      const novos = lista.filter((i) => !vistos.has(i.id));
+      novos.forEach((i) => vistos.add(i.id));
+      return novos.length
+        ? `<p class="rel-titulo">${esc(titulo)}</p><div class="rel-lista">${novos.map((i) => `<button class="row-btn" type="button" data-relacionado="${esc(i.id)}"><span class="dot ${classeStatus(i.status)}"></span>${esc(i.nome)} <span class="detalhe-inline">${esc(i.tipo)} · ${esc(i.status)}${i.local ? ' · ' + esc(i.local) : ''}</span></button>`).join('')}</div>`
+        : '';
+    };
     $('detalhe-relacionados').innerHTML =
       grupoRel('Substituto deste equipamento', rel.substituto ? [rel.substituto] : []) +
       grupoRel('Este equipamento substitui', rel.substitui) +
+      grupoRel('Equipamentos de rede do setor', rel.redeSetor) +
+      grupoRel('Equipamentos de rede da unidade', rel.redeUnidade) +
+      grupoRel('Computadores vinculados à unidade', rel.computadoresUnidade) +
       grupoRel('Mesmo setor (' + (item.local || '—') + ')', rel.mesmoSetor) +
       grupoRel('Mesma unidade (' + item.unidade + ')', rel.mesmaUnidade) ||
       '<p class="muted">Nenhum equipamento relacionado na mesma unidade ou setor.</p>';
     const doEquipamento = filtrarManutencoes(manutencoes.filter((m) => m.equipamentoId === item.id));
     $('detalhe-manutencoes-lista').innerHTML = doEquipamento.length
-      ? doEquipamento.map((m) => `<li><time>${esc(formatarData(m.abertaEm))}</time><span><span class="quem">${esc(m.titulo)}</span> — <span class="pill ${classeManutencao(m.status)}">${esc(m.status)}</span> · ${esc(m.prioridade)} · responsável: ${esc(m.responsavel)}${m.prazo ? ' · prazo ' + esc(formatarPrazo(m.prazo)) : ''}</span></li>`).join('')
+      ? doEquipamento.map((m) => `<li><time>${esc(formatarData(m.abertaEm))}</time><span><span class="quem">${esc(m.titulo)}</span> — <span class="pill ${classeManutencao(m.status)}">${esc(m.status)}</span> · ${esc(m.prioridade)} · responsável: ${esc(m.responsavel)}${m.prazo ? ' · prazo ' + esc(formatarPrazo(m.prazo)) : ''}${(m.comentarios || []).length ? `<span class="mudancas"><span class="mudanca">Último comentário: “${esc(m.comentarios[m.comentarios.length - 1].texto)}” — ${esc(m.comentarios[m.comentarios.length - 1].autor)}</span></span>` : ''}</span></li>`).join('')
       : '<li>Nenhuma manutenção solicitada para este equipamento.</li>';
     const hist = [...(item.historico || [])].reverse();
     $('detalhe-historico-lista').innerHTML = hist.length
@@ -840,7 +956,24 @@ if (typeof document !== 'undefined') {
       ? ordenados.map((i) => `<option value="${esc(i.id)}"${i.id === selecionado ? ' selected' : ''}>${esc(i.nome)} — ${esc(i.unidade)}${i.patrimonio ? ' · ' + esc(i.patrimonio) : ''}</option>`).join('')
       : '<option value="">Cadastre um equipamento primeiro</option>';
   }
+  let manutencaoAtual = null;
+  function desenharEtapasManutencao(status) {
+    const idx = ETAPAS_MANUTENCAO.indexOf(status);
+    $('manutencao-etapas').innerHTML = status === 'Cancelada'
+      ? '<span class="etapa cancelada">Solicitação cancelada</span>'
+      : ETAPAS_MANUTENCAO.map((etapa, i) => `<span class="etapa${i < idx ? ' feita' : i === idx ? ' atual' : ''}">${i < idx ? '✓ ' : ''}${esc(etapa)}</span>`).join('<span class="etapa-seta" aria-hidden="true">→</span>');
+    const proxima = proximaEtapaManutencao(status);
+    $('btn-avancar-etapa').classList.toggle('oculto', !manutencaoAtual || !proxima);
+    if (proxima) $('btn-avancar-etapa').textContent = 'Avançar para: ' + proxima;
+  }
+  function desenharComentariosManutencao() {
+    const lista = manutencaoAtual?.comentarios || [];
+    $('lista-comentarios-manutencao').innerHTML = lista.length
+      ? [...lista].reverse().map((c) => `<li><time>${esc(formatarData(c.quando))}</time><span><span class="quem">${esc(c.autor)}</span> — ${esc(c.texto)}</span></li>`).join('')
+      : '<li>Nenhum comentário ainda. Registre o andamento aqui.</li>';
+  }
   function abrirManutencao(manutencao, equipamentoId) {
+    manutencaoAtual = manutencao || null;
     $('manutencao-erro').classList.add('oculto');
     $('m-id').value = manutencao ? manutencao.id : '';
     $('manutencao-titulo').textContent = manutencao ? 'Editar solicitação de manutenção' : 'Nova solicitação de manutenção';
@@ -852,6 +985,11 @@ if (typeof document !== 'undefined') {
     $('m-prazo').value = manutencao?.prazo || '';
     $('m-prioridade').value = manutencao?.prioridade || 'Média';
     $('m-status').value = manutencao?.status || 'Aberta';
+    desenharEtapasManutencao(manutencao?.status || 'Aberta');
+    $('manutencao-comentarios').classList.toggle('oculto', !manutencao);
+    $('c-autor').value = manutencao?.responsavel || '';
+    $('c-texto').value = '';
+    desenharComentariosManutencao();
     const hist = $('manutencao-historico');
     if (manutencao?.historico?.length) {
       hist.classList.remove('oculto');
@@ -861,7 +999,36 @@ if (typeof document !== 'undefined') {
     $('overlay-manutencao').classList.remove('oculto');
     $('m-titulo').focus();
   }
-  function fecharManutencao() { $('overlay-manutencao').classList.add('oculto'); }
+  function fecharManutencao() { $('overlay-manutencao').classList.add('oculto'); manutencaoAtual = null; }
+  function aplicarManutencaoAtualizada(atualizada) {
+    manutencoes[manutencoes.indexOf(manutencaoAtual)] = atualizada;
+    manutencaoAtual = atualizada;
+    sincronizarStatusEquipamento(atualizada.equipamentoId, new Date().toISOString());
+    salvar(); render();
+    $('m-status').value = atualizada.status;
+    desenharEtapasManutencao(atualizada.status);
+    desenharComentariosManutencao();
+    $('lista-historico-manutencao').innerHTML = [...(atualizada.historico || [])].reverse()
+      .map((h) => `<li><time>${esc(formatarData(h.quando))}</time><span>${esc(h.texto)}${mudancasHTML(h)}</span></li>`).join('');
+    $('manutencao-historico').classList.remove('oculto');
+  }
+  $('btn-avancar-etapa').addEventListener('click', () => {
+    if (!manutencaoAtual) return;
+    const { manutencao: atualizada, etapa } = avancarEtapaManutencao(manutencaoAtual, new Date().toISOString());
+    if (!etapa) return;
+    aplicarManutencaoAtualizada(atualizada);
+    toast('Etapa atualizada: ' + etapa + '.');
+  });
+  $('btn-comentar').addEventListener('click', () => {
+    if (!manutencaoAtual) return;
+    try {
+      const { manutencao: atualizada } = adicionarComentarioManutencao(manutencaoAtual,
+        { autor: $('c-autor').value, texto: $('c-texto').value }, new Date().toISOString());
+      $('c-texto').value = '';
+      aplicarManutencaoAtualizada(atualizada);
+      toast('Comentário registrado.');
+    } catch (erro) { toast(erro.message); $('c-texto').focus(); }
+  });
 
   $('btn-nova-manutencao').addEventListener('click', () => abrirManutencao(null));
   $('btn-detalhe-manutencao').addEventListener('click', () => { const item = detalheAtual; fecharDetalhe(); if (item) abrirManutencao(null, item.id); });
@@ -870,12 +1037,22 @@ if (typeof document !== 'undefined') {
   $('overlay-manutencao').addEventListener('click', (e) => { if (e.target === $('overlay-manutencao')) fecharManutencao(); });
   $('tbody-manutencao').addEventListener('click', (e) => {
     const concluir = e.target.closest('[data-concluir-manutencao]');
+    const avancar = e.target.closest('[data-avancar-manutencao]');
     const editar = e.target.closest('[data-editar-manutencao]');
-    const id = concluir ? concluir.dataset.concluirManutencao : editar ? editar.dataset.editarManutencao : null;
+    const id = concluir ? concluir.dataset.concluirManutencao : avancar ? avancar.dataset.avancarManutencao : editar ? editar.dataset.editarManutencao : null;
     if (!id) return;
     const manutencao = manutencoes.find((m) => m.id === id);
     if (!manutencao) return;
     if (editar) { abrirManutencao(manutencao); return; }
+    if (avancar) {
+      const agoraAvanco = new Date().toISOString();
+      const { manutencao: atualizada, etapa } = avancarEtapaManutencao(manutencao, agoraAvanco);
+      if (!etapa) return;
+      manutencoes[manutencoes.indexOf(manutencao)] = atualizada;
+      sincronizarStatusEquipamento(atualizada.equipamentoId, agoraAvanco);
+      salvar(); render(); toast('Etapa atualizada: ' + etapa + '.');
+      return;
+    }
     if (!confirm(`Concluir a manutenção “${manutencao.titulo}”?`)) return;
     const agora = new Date().toISOString();
     const { manutencao: atualizada } = atualizarManutencao(manutencao, { ...manutencao, status: 'Concluída' }, agora);
@@ -972,7 +1149,36 @@ if (typeof document !== 'undefined') {
   }
   $('btn-excluir').addEventListener('click', () => excluir($('f-id').value));
 
-  for (const id of ['busca', 'filtro-unidade', 'filtro-tipo', 'filtro-setor', 'filtro-status', 'busca-manutencao', 'filtro-manutencao-status', 'filtro-manutencao-prioridade', 'filtro-manutencao-unidade']) {
+  document.querySelector('.charts').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-grafico]');
+    if (!btn || !btn.dataset.grafico) return;
+    const select = { unidade: $('filtro-unidade'), tipo: $('filtro-tipo'), setor: $('filtro-setor'), status: $('filtro-status') }[btn.dataset.grafico];
+    if (!select) return;
+    select.value = select.value === btn.dataset.valor ? '' : btn.dataset.valor;
+    render();
+    document.getElementById('equipamentos').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    toast(select.value ? `Filtrando por ${btn.dataset.valor}. Clique de novo no gráfico para limpar.` : 'Filtro do gráfico limpo.');
+  });
+  $('lista-setores').addEventListener('click', (e) => {
+    const detalhe = e.target.closest('[data-detalhe-setor]');
+    if (detalhe) {
+      const item = itens.find((i) => i.id === detalhe.dataset.detalheSetor);
+      if (item) abrirDetalhe(item);
+      return;
+    }
+    const head = e.target.closest('[data-setor-unidade]');
+    if (!head) return;
+    const mesma = $('filtro-unidade').value === head.dataset.setorUnidade && $('filtro-setor').value === head.dataset.setorNome;
+    $('filtro-unidade').value = mesma ? '' : head.dataset.setorUnidade;
+    $('filtro-setor').value = mesma || head.dataset.setorNome === 'Sem setor informado' ? '' : head.dataset.setorNome;
+    render();
+    document.getElementById('equipamentos').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  $('btn-limpar-filtros').addEventListener('click', () => {
+    for (const id of ['busca', 'filtro-unidade', 'filtro-tipo', 'filtro-setor', 'filtro-status', 'filtro-garantia']) $(id).value = '';
+    render(); toast('Filtros limpos.');
+  });
+  for (const id of ['busca', 'filtro-unidade', 'filtro-tipo', 'filtro-setor', 'filtro-status', 'filtro-garantia', 'busca-manutencao', 'filtro-manutencao-status', 'filtro-manutencao-prioridade', 'filtro-manutencao-unidade']) {
     $(id).addEventListener('input', render);
     $(id).addEventListener('change', render);
   }
