@@ -109,32 +109,144 @@ function exemplos(agora) {
     id: 'ex-' + (idx + 1),
     nome: c[0], tipo: c[1], unidade: c[2], local: c[3], hostname: c[4], ip: c[5],
     so: c[6], responsavel: c[7], patrimonio: c[8], status: c[9], obs: c[10],
-    historico: [{ quando: agora, texto: 'Equipamento cadastrado (exemplo).' }],
+    historico: [{ quando: agora, acao: 'cadastro', texto: 'Equipamento cadastrado (exemplo).', mudancas: [] }],
   }));
 }
 
+
+const CAMPOS = [
+  ['nome', 'Nome'], ['tipo', 'Tipo'], ['unidade', 'Unidade'], ['local', 'Local / setor'],
+  ['hostname', 'Hostname'], ['ip', 'IP'], ['so', 'Sistema operacional'],
+  ['responsavel', 'Responsável'], ['patrimonio', 'Patrimônio / série'],
+  ['status', 'Situação'], ['obs', 'Observações'],
+];
+
+function diferencas(antes, depois) {
+  return CAMPOS
+    .filter(([campo]) => String(antes[campo] ?? '') !== String(depois[campo] ?? ''))
+    .map(([campo, rotulo]) => ({ campo, rotulo, de: antes[campo] || '—', para: depois[campo] || '—' }));
+}
+
+function criarEquipamento(dados, agora, id) {
+  return { id, ...dados, historico: [{ quando: agora, acao: 'cadastro', texto: 'Equipamento cadastrado.', mudancas: [] }] };
+}
+
+function editarEquipamento(item, dados, agora) {
+  const mudancas = diferencas(item, dados);
+  const atualizado = { ...item, ...dados, historico: [...(item.historico || [])] };
+  atualizado.historico.push({
+    quando: agora, acao: 'edicao',
+    texto: mudancas.length ? 'Cadastro editado.' : 'Cadastro salvo sem alterações.',
+    mudancas,
+  });
+  return { item: atualizado, mudancas };
+}
+
+function excluirEquipamento(itens, id, agora) {
+  const alvo = itens.find((i) => i.id === id);
+  if (!alvo) return { itens, registro: null };
+  return {
+    itens: itens.filter((i) => i.id !== id),
+    registro: {
+      quando: agora, acao: 'exclusao', nome: alvo.nome,
+      texto: `Equipamento excluído (${alvo.tipo} · ${alvo.unidade}${alvo.hostname ? ' · ' + alvo.hostname : ''}${alvo.ip ? ' · ' + alvo.ip : ''}).`,
+      mudancas: [],
+    },
+  };
+}
+
+function indicadores(itens) {
+  const total = itens.length;
+  const pct = (n) => (total ? Math.round(n / total * 100) : 0);
+  const porUnidade = contarPor(itens, 'unidade').map(({ nome, total: t }) => {
+    const daUnidade = itens.filter((i) => i.unidade === nome);
+    const ativos = daUnidade.filter((i) => i.status === 'Ativo').length;
+    return {
+      nome, total: t, ativos,
+      atencao: daUnidade.filter((i) => i.status === 'Em manutenção' || i.status === 'Em atenção').length,
+      inativos: daUnidade.filter((i) => i.status === 'Inativo').length,
+      pctAtivos: t ? Math.round(ativos / t * 100) : 0,
+      participacao: pct(t),
+    };
+  });
+  return {
+    ...resumo(itens),
+    porUnidade,
+    porTipo: contarPor(itens, 'tipo').map((d) => ({ ...d, pct: pct(d.total) })),
+    porStatus: STATUS.map((nome) => {
+      const t = itens.filter((i) => i.status === nome).length;
+      return { nome, total: t, pct: pct(t) };
+    }).filter((d) => d.total > 0),
+  };
+}
+
+function normalizarImportacao(dados, agora) {
+  const lista = Array.isArray(dados) ? dados : dados && Array.isArray(dados.itens) ? dados.itens : null;
+  if (!lista) throw new Error('o arquivo não contém uma lista de equipamentos.');
+  const ids = new Set();
+  const itens = lista.map((d, idx) => {
+    if (!d || typeof d.nome !== 'string' || !d.nome.trim() || typeof d.unidade !== 'string' || !d.unidade.trim()) {
+      throw new Error(`o equipamento ${idx + 1} está sem nome ou unidade.`);
+    }
+    let id = String(d.id || 'imp-' + (idx + 1));
+    if (ids.has(id)) id = 'imp-' + (idx + 1) + '-' + id;
+    ids.add(id);
+    return {
+      id, nome: d.nome.trim(), tipo: d.tipo || 'Outro', unidade: d.unidade.trim(),
+      local: d.local || '', hostname: d.hostname || '', ip: d.ip || '', so: d.so || '',
+      responsavel: d.responsavel || '', patrimonio: d.patrimonio || '',
+      status: STATUS.includes(d.status) ? d.status : 'Ativo', obs: d.obs || '',
+      historico: Array.isArray(d.historico) && d.historico.length ? d.historico
+        : [{ quando: agora, acao: 'importacao', texto: 'Importado de cópia JSON.', mudancas: [] }],
+    };
+  });
+  for (const item of itens) {
+    const erros = validarEquipamento(item, itens, item.id);
+    if (erros.length) throw new Error(`“${item.nome}”: ${erros.join(' ')}`);
+  }
+  const auditoria = !Array.isArray(dados) && Array.isArray(dados.auditoria) ? dados.auditoria : [];
+  return { itens, auditoria };
+}
+
+function exportarJSON(itens, auditoria, agora) {
+  return JSON.stringify({ versao: 2, exportadoEm: agora, itens, auditoria }, null, 2);
+}
+
+function desserializarEstado(bruto) {
+  if (!bruto) return { itens: [], auditoria: [] };
+  try {
+    const dados = JSON.parse(bruto);
+    if (Array.isArray(dados)) return { itens: dados, auditoria: [] };
+    if (dados && Array.isArray(dados.itens)) {
+      return { itens: dados.itens, auditoria: Array.isArray(dados.auditoria) ? dados.auditoria : [] };
+    }
+  } catch (e) { /* cadastro ilegível: começa zerado */ }
+  return { itens: [], auditoria: [] };
+}
+
+function carregarEstado(storage) {
+  return desserializarEstado(storage.getItem(CHAVE));
+}
+
+function salvarEstado(storage, estado) {
+  storage.setItem(CHAVE, JSON.stringify(estado));
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { STATUS, validarIP, validarHostname, filtrar, contarPor, resumo, ipDuplicado, hostnameDuplicado, validarEquipamento, gerarCSV, exemplos };
+  module.exports = { STATUS, CHAVE, CAMPOS, validarIP, validarHostname, filtrar, contarPor, resumo, indicadores, diferencas, criarEquipamento, editarEquipamento, excluirEquipamento, normalizarImportacao, exportarJSON, desserializarEstado, carregarEstado, salvarEstado, ipDuplicado, hostnameDuplicado, validarEquipamento, gerarCSV, exemplos };
 }
 
 /* ---------------- Interface ---------------- */
 if (typeof document !== 'undefined') {
   const $ = (id) => document.getElementById(id);
-  let itens = carregar();
+  let estado = carregarEstado(localStorage);
+  let itens = estado.itens;
+  let auditoria = estado.auditoria;
+  salvar();
 
-  function carregar() {
-    try {
-      const bruto = localStorage.getItem(CHAVE);
-      if (bruto) {
-        const dados = JSON.parse(bruto);
-        if (Array.isArray(dados)) return dados;
-      }
-    } catch (e) { /* cadastro ilegível: começa zerado */ }
-    salvar([]);
-    return [];
-  }
-  function salvar(lista) {
-    try { localStorage.setItem(CHAVE, JSON.stringify(lista ?? itens)); } catch (e) { /* sem espaço: mantém em memória */ }
+  function salvar() {
+    estado = { itens, auditoria };
+    try { salvarEstado(localStorage, estado); } catch (e) { /* sem espaço: mantém em memória */ }
   }
   function esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -167,7 +279,7 @@ if (typeof document !== 'undefined') {
     el.innerHTML = dados.map((d) => `
       <div class="bar-row">
         <span class="nome" title="${esc(d.nome)}">${esc(d.nome)}</span>
-        <span class="valor">${d.total}</span>
+        <span class="valor">${d.total}${d.pct !== undefined ? ` <small>(${d.pct}%)</small>` : ''}</span>
         <span class="bar-track"><span class="bar-fill ${classeDe ? classeDe(d.nome) : ''}" style="width:${Math.round(d.total / maior * 100)}%"></span></span>
       </div>`).join('');
   }
@@ -181,11 +293,21 @@ if (typeof document !== 'undefined') {
     $('kpi-atencao').textContent = r.atencao;
     $('kpi-inativos').textContent = r.inativos;
 
-    desenharBarras($('grafico-unidades'), contarPor(itens, 'unidade'));
-    desenharBarras($('grafico-tipos'), contarPor(itens, 'tipo').slice(0, 6), () => 'info');
-    desenharBarras($('grafico-status'),
-      STATUS.map((s) => ({ nome: s, total: itens.filter((i) => i.status === s).length })).filter((d) => d.total > 0),
+    const ind = indicadores(itens);
+    desenharBarras($('grafico-unidades'), ind.porUnidade.map((u) => ({ nome: u.nome, total: u.total, pct: u.participacao })));
+    desenharBarras($('grafico-tipos'), ind.porTipo.slice(0, 6), () => 'info');
+    desenharBarras($('grafico-status'), ind.porStatus,
       (nome) => ({ 'Ativo': 'ok', 'Em manutenção': 'warn', 'Em atenção': 'warn', 'Inativo': 'bad' }[nome] || ''));
+    $('tbody-unidades').innerHTML = ind.porUnidade.length
+      ? ind.porUnidade.map((u) => `<tr>
+          <td><span class="nome">${esc(u.nome)}</span></td>
+          <td data-rotulo="Total">${u.total} <span class="detalhe-inline">(${u.participacao}% do parque)</span></td>
+          <td data-rotulo="Ativos">${u.ativos}</td>
+          <td data-rotulo="Em atenção">${u.atencao}</td>
+          <td data-rotulo="Inativos">${u.inativos}</td>
+          <td data-rotulo="Disponibilidade"><span class="disp"><span class="bar-track mini"><span class="bar-fill ok" style="width:${u.pctAtivos}%"></span></span>${u.pctAtivos}% ativos</span></td>
+        </tr>`).join('')
+      : '<tr><td colspan="6" class="vazio">Sem dados ainda. Cadastre o primeiro equipamento para ver os indicadores por unidade.</td></tr>';
 
     preencherFiltro($('filtro-unidade'), [...new Set(itens.map((i) => i.unidade))].sort(), 'Todas as unidades');
     preencherFiltro($('filtro-tipo'), [...new Set(itens.map((i) => i.tipo))].sort(), 'Todos os tipos');
@@ -211,23 +333,51 @@ if (typeof document !== 'undefined') {
 
     $('tbody').innerHTML = visiveis.map((i) => `
       <tr>
-        <td><span class="nome">${esc(i.nome)}</span><span class="detalhe">${esc(i.tipo)}${i.local ? ' · ' + esc(i.local) : ''}</span></td>
+        <td><button class="nome-btn" type="button" data-detalhe="${esc(i.id)}">${esc(i.nome)}</button><span class="detalhe">${esc(i.tipo)}${i.local ? ' · ' + esc(i.local) : ''}</span></td>
         <td data-rotulo="Unidade">${esc(i.unidade)}</td>
         <td data-rotulo="Hostname / IP">${i.hostname ? `<code>${esc(i.hostname)}</code>` : '—'}${i.ip ? `<span class="detalhe"><code>${esc(i.ip)}</code></span>` : ''}</td>
         <td data-rotulo="Sistema">${esc(i.so || '—')}</td>
         <td data-rotulo="Responsável">${esc(i.responsavel || '—')}</td>
         <td data-rotulo="Situação"><span class="pill ${classeStatus(i.status)}">${esc(i.status)}</span></td>
-        <td><button class="row-btn" type="button" data-editar="${esc(i.id)}">Editar</button></td>
+        <td><span class="acoes"><button class="row-btn" type="button" data-detalhe="${esc(i.id)}">Detalhes</button><button class="row-btn" type="button" data-editar="${esc(i.id)}">Editar</button></span></td>
       </tr>`).join('');
 
-    const recentes = itens
-      .flatMap((i) => (i.historico || []).map((h) => ({ ...h, nome: i.nome })))
+    const recentes = [
+      ...itens.flatMap((i) => (i.historico || []).map((h) => ({ ...h, nome: i.nome }))),
+      ...auditoria,
+    ]
       .sort((a, b) => String(b.quando).localeCompare(String(a.quando)))
-      .slice(0, 8);
+      .slice(0, 12);
     $('lista-historico').innerHTML = recentes.length
-      ? recentes.map((h) => `<li><time>${esc(formatarData(h.quando))}</time><span><span class="quem">${esc(h.nome)}</span> — ${esc(h.texto)}</span></li>`).join('')
+      ? recentes.map((h) => `<li><time>${esc(formatarData(h.quando))}</time><span><span class="quem">${esc(h.nome || '')}</span> — ${esc(h.texto)}${mudancasHTML(h)}</span></li>`).join('')
       : '<li>Nenhuma alteração registrada ainda.</li>';
   }
+
+  function mudancasHTML(h) {
+    if (!h.mudancas || !h.mudancas.length) return '';
+    return '<span class="mudancas">' + h.mudancas.map((m) =>
+      `<span class="mudanca"><strong>${esc(m.rotulo)}:</strong> <span class="de">${esc(m.de)}</span> → <span class="para">${esc(m.para)}</span></span>`).join('') + '</span>';
+  }
+
+  let detalheAtual = null;
+  function abrirDetalhe(item) {
+    detalheAtual = item;
+    $('detalhe-titulo').textContent = item.nome;
+    $('detalhe-sub').innerHTML = `${esc(item.tipo)} · ${esc(item.unidade)} · <span class="pill ${classeStatus(item.status)}">${esc(item.status)}</span>`;
+    const linhas = [
+      ['Unidade', item.unidade], ['Local / setor', item.local], ['Hostname', item.hostname],
+      ['IP', item.ip], ['Sistema operacional', item.so], ['Responsável', item.responsavel],
+      ['Patrimônio / série', item.patrimonio], ['Situação', item.status], ['Observações', item.obs],
+    ];
+    $('detalhe-campos').innerHTML = linhas.map(([rotulo, valor]) =>
+      `<div><dt>${esc(rotulo)}</dt><dd>${valor ? esc(valor) : '<span class="muted">Não informado</span>'}</dd></div>`).join('');
+    const hist = [...(item.historico || [])].reverse();
+    $('detalhe-historico-lista').innerHTML = hist.length
+      ? hist.map((h) => `<li><time>${esc(formatarData(h.quando))}</time><span>${esc(h.texto)}${mudancasHTML(h)}</span></li>`).join('')
+      : '<li>Nenhuma alteração registrada.</li>';
+    $('overlay-detalhe').classList.remove('oculto');
+  }
+  function fecharDetalhe() { $('overlay-detalhe').classList.add('oculto'); detalheAtual = null; }
 
   function abrirModal(item) {
     $('form-erro').classList.add('oculto');
@@ -249,7 +399,7 @@ if (typeof document !== 'undefined') {
     if (item && item.historico && item.historico.length) {
       hist.classList.remove('oculto');
       $('lista-historico-item').innerHTML = [...item.historico].reverse()
-        .map((h) => `<li><time>${esc(formatarData(h.quando))}</time><span>${esc(h.texto)}</span></li>`).join('');
+        .map((h) => `<li><time>${esc(formatarData(h.quando))}</time><span>${esc(h.texto)}${mudancasHTML(h)}</span></li>`).join('');
     } else {
       hist.classList.add('oculto');
     }
@@ -264,14 +414,22 @@ if (typeof document !== 'undefined') {
   $('btn-cancelar').addEventListener('click', fecharModal);
   $('overlay').addEventListener('click', (e) => { if (e.target === $('overlay')) fecharModal(); });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { fecharModal(); $('overlay-exportar').classList.add('oculto'); }
+    if (e.key === 'Escape') { fecharModal(); fecharDetalhe(); $('overlay-exportar').classList.add('oculto'); }
   });
   $('tbody').addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-editar]');
-    if (!btn) return;
-    const item = itens.find((i) => i.id === btn.dataset.editar);
-    if (item) abrirModal(item);
+    const editar = e.target.closest('[data-editar]');
+    const detalhe = e.target.closest('[data-detalhe]');
+    const id = editar ? editar.dataset.editar : detalhe ? detalhe.dataset.detalhe : null;
+    if (!id) return;
+    const item = itens.find((i) => i.id === id);
+    if (!item) return;
+    if (editar) abrirModal(item); else abrirDetalhe(item);
   });
+  $('btn-fechar-detalhe').addEventListener('click', fecharDetalhe);
+  $('btn-detalhe-fechar').addEventListener('click', fecharDetalhe);
+  $('overlay-detalhe').addEventListener('click', (e) => { if (e.target === $('overlay-detalhe')) fecharDetalhe(); });
+  $('btn-detalhe-editar').addEventListener('click', () => { const item = detalheAtual; fecharDetalhe(); if (item) abrirModal(item); });
+  $('btn-detalhe-excluir').addEventListener('click', () => { if (detalheAtual) excluir(detalheAtual.id); });
 
   $('form').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -293,18 +451,12 @@ if (typeof document !== 'undefined') {
     }
     const agora = new Date().toISOString();
     if (id) {
-      const item = itens.find((i) => i.id === id);
-      const mudancas = [];
-      if (item.status !== dados.status) mudancas.push(`situação de ${item.status} para ${dados.status}`);
-      if (item.unidade !== dados.unidade) mudancas.push(`unidade de ${item.unidade} para ${dados.unidade}`);
-      if (item.ip !== dados.ip) mudancas.push(`IP de ${item.ip || '—'} para ${dados.ip || '—'}`);
-      if (item.responsavel !== dados.responsavel) mudancas.push(`responsável para ${dados.responsavel || '—'}`);
-      Object.assign(item, dados);
-      item.historico = item.historico || [];
-      item.historico.push({ quando: agora, texto: mudancas.length ? 'Alterado: ' + mudancas.join('; ') + '.' : 'Cadastro atualizado.' });
-      toast('Equipamento atualizado.');
+      const indice = itens.findIndex((i) => i.id === id);
+      const { item, mudancas } = editarEquipamento(itens[indice], dados, agora);
+      itens[indice] = item;
+      toast(mudancas.length ? `Equipamento atualizado (${mudancas.length} campo(s) alterado(s)).` : 'Nenhuma alteração para salvar.');
     } else {
-      itens.push({ id: 'eq-' + Date.now().toString(36), ...dados, historico: [{ quando: agora, texto: 'Equipamento cadastrado.' }] });
+      itens.push(criarEquipamento(dados, agora, 'eq-' + Date.now().toString(36)));
       toast('Equipamento cadastrado.');
     }
     salvar();
@@ -312,17 +464,20 @@ if (typeof document !== 'undefined') {
     render();
   });
 
-  $('btn-excluir').addEventListener('click', () => {
-    const id = $('f-id').value;
+  function excluir(id) {
     const item = itens.find((i) => i.id === id);
     if (!item) return;
-    if (!confirm(`Excluir “${item.nome}” do cadastro?`)) return;
-    itens = itens.filter((i) => i.id !== id);
+    if (!confirm(`Excluir “${item.nome}” do cadastro? A exclusão fica registrada no histórico.`)) return;
+    const resultado = excluirEquipamento(itens, id, new Date().toISOString());
+    itens = resultado.itens;
+    if (resultado.registro) auditoria.push(resultado.registro);
     salvar();
     fecharModal();
+    fecharDetalhe();
     render();
     toast('Equipamento excluído.');
-  });
+  }
+  $('btn-excluir').addEventListener('click', () => excluir($('f-id').value));
 
   for (const id of ['busca', 'filtro-unidade', 'filtro-tipo', 'filtro-status']) {
     $(id).addEventListener('input', render);
@@ -342,10 +497,11 @@ if (typeof document !== 'undefined') {
   $('btn-fechar-exportar').addEventListener('click', () => $('overlay-exportar').classList.add('oculto'));
   $('overlay-exportar').addEventListener('click', (e) => { if (e.target === $('overlay-exportar')) $('overlay-exportar').classList.add('oculto'); });
   $('exp-csv').addEventListener('click', () => { baixar('central-infraestrutura.csv', gerarCSV(itens), 'text/csv;charset=utf-8'); toast('Planilha CSV baixada.'); });
-  $('exp-json').addEventListener('click', () => { baixar('central-infraestrutura.json', JSON.stringify(itens, null, 2), 'application/json'); toast('Cópia JSON baixada.'); });
+  $('exp-json').addEventListener('click', () => { baixar('central-infraestrutura.json', exportarJSON(itens, auditoria, new Date().toISOString()), 'application/json'); toast('Cópia JSON baixada.'); });
   function restaurarExemplos() {
     if (itens.length && !confirm('Restaurar os equipamentos de exemplo? O cadastro atual será substituído.')) return;
     itens = exemplos(new Date().toISOString());
+    auditoria.push({ quando: new Date().toISOString(), acao: 'exemplos', nome: 'Exemplos', texto: 'Equipamentos de exemplo carregados (matriz e filiais).', mudancas: [] });
     salvar();
     $('overlay-exportar').classList.add('oculto');
     render();
@@ -358,24 +514,16 @@ if (typeof document !== 'undefined') {
     e.target.value = '';
     if (!arquivo) return;
     try {
-      const dados = JSON.parse(await arquivo.text());
-      if (!Array.isArray(dados) || dados.some((d) => !d || typeof d.nome !== 'string' || typeof d.unidade !== 'string')) {
-        throw new Error('formato');
-      }
-      itens = dados.map((d, idx) => ({
-        id: String(d.id || 'imp-' + idx), nome: d.nome, tipo: d.tipo || 'Outro', unidade: d.unidade,
-        local: d.local || '', hostname: d.hostname || '', ip: d.ip || '', so: d.so || '',
-        responsavel: d.responsavel || '', patrimonio: d.patrimonio || '',
-        status: STATUS.includes(d.status) ? d.status : 'Ativo', obs: d.obs || '',
-        historico: Array.isArray(d.historico) ? d.historico : [{ quando: new Date().toISOString(), texto: 'Importado de cópia JSON.' }],
-      }));
+      const importado = normalizarImportacao(JSON.parse(await arquivo.text()), new Date().toISOString());
+      itens = importado.itens;
+      auditoria = [...importado.auditoria, { quando: new Date().toISOString(), acao: 'importacao', nome: 'Importação', texto: `Cadastro importado de cópia JSON (${itens.length} equipamento(s)).`, mudancas: [] }];
       salvar();
       $('overlay-exportar').classList.add('oculto');
       render();
       toast('Cadastro importado.');
     } catch (erro) {
       const caixa = $('exportar-erro');
-      caixa.textContent = 'Não consegui importar: o arquivo não é uma cópia válida da Central de Infraestrutura.';
+      caixa.textContent = 'Não consegui importar: ' + (erro.message || 'o arquivo não é uma cópia válida da Central de Infraestrutura.');
       caixa.classList.remove('oculto');
     }
   });

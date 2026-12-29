@@ -19,11 +19,13 @@ Em muita empresa pequena e média, o inventário de TI vive em uma planilha que 
 A Central de Infraestrutura reúne o cadastro em um painel limpo, com poucas seções e leitura direta:
 
 - **indicadores** de total de equipamentos, ativos, em atenção e inativos;
-- **gráficos** por unidade, por tipo e por situação;
+- **gráficos** por unidade, por tipo e por situação, com contagens e percentuais;
+- **indicadores por unidade**: total, ativos, em atenção, inativos, participação no parque e disponibilidade declarada de cada matriz ou filial;
+- **detalhes do equipamento**: visualização individual com todas as informações cadastradas, situação e histórico próprio, com atalho para editar ou excluir;
 - **busca** por nome, hostname, IP, responsável ou patrimônio, com **filtros** por unidade, tipo e situação;
 - **cadastro completo** de cada equipamento: tipo, unidade (matriz ou filial), local/setor, hostname, IP, sistema operacional, responsável, patrimônio/série, situação e observações;
 - **validação** de IP e hostname, com bloqueio de IP ou hostname já em uso por outro equipamento ativo;
-- **histórico de alterações** por equipamento e uma lista das mudanças recentes;
+- **histórico de alterações** detalhado: o que mudou, de qual valor para qual valor e quando, por equipamento e na lista geral — incluindo exclusões e importações;
 - **exportação** em planilha CSV e cópia JSON, com importação da cópia para restaurar o cadastro.
 
 O painel abre **zerado**, sem nenhum equipamento cadastrado, com o botão **Adicionar equipamento** em destaque no topo e no estado vazio para cadastrar o primeiro. Equipamentos de exemplo (matriz e duas filiais) são opcionais: dá para carregá-los pelo link discreto do estado vazio ou em **Exportar → Restaurar exemplos**, e depois editá-los ou excluí-los.
@@ -32,7 +34,7 @@ O painel abre **zerado**, sem nenhum equipamento cadastrado, com o botão **Adic
 
 1. Clique em **Adicionar equipamento** (no topo ou no estado vazio) e cadastre o primeiro equipamento.
 2. Confira os indicadores e gráficos da visão geral.
-3. Use a busca e os filtros para encontrar um equipamento, ou clique em **Editar** para atualizar, mudar a situação ou excluir.
+3. Use a busca e os filtros para encontrar um equipamento; clique no nome ou em **Detalhes** para ver tudo dele, e em **Editar** para atualizar, mudar a situação ou excluir.
 4. Em **Exportar**, baixe a planilha CSV ou a cópia JSON do cadastro.
 
 ## Limites honestos
@@ -66,7 +68,7 @@ Sem frameworks e sem etapa de build: `index.html`, `style.css` e `script.js` sep
 
 ## Testes
 
-Os testes automatizados foram executados com sucesso: **32 verificações aprovadas**, cobrindo o cadastro zerado de abertura, integridade dos exemplos opcionais, validação de IP e hostname, resumo e contagens dos gráficos, busca e filtros combinados, bloqueio de IP e hostname duplicados, reutilização de hostname de equipamento inativo e geração do CSV com escape de separador e aspas.
+Os testes automatizados foram executados com sucesso: **57 verificações aprovadas**, cobrindo o cadastro zerado de abertura, integridade dos exemplos opcionais, validação de IP e hostname, indicadores por unidade, tipo e situação, busca e filtros combinados, bloqueio de IP e hostname duplicados, reutilização de hostname de equipamento inativo, geração do CSV com escape de separador e aspas e o fluxo completo de uso: cadastrar, editar com histórico de antes e depois, excluir com registro na auditoria, persistir e recarregar o cadastro, exportar a cópia JSON e importá-la de volta — incluindo recusas de arquivo inválido, equipamento incompleto e IP duplicado na importação.
 
 ```bash
 node tests/logs.test.mjs
