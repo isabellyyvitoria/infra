@@ -174,4 +174,13 @@ verificar('descreve formato e tamanho sem complicar', () => {
   assert.equal(formatarTamanho(2 * 1024 * 1024), '2,0 MB');
 });
 
+verificar('filtra pelo período relativo ao registro mais recente', () => {
+  const { registros } = analisarLogs(EXEMPLO_LOG);
+  const ultimos30 = filtrarRegistros(registros, { periodoMinutos: 30 });
+  assert.ok(ultimos30.length > 0 && ultimos30.length < registros.length);
+  const maisRecente = Math.max(...registros.map((r) => r.data.getTime()));
+  assert.ok(ultimos30.every((r) => r.data.getTime() >= maisRecente - 30 * 60000));
+  assert.equal(filtrarRegistros(registros, {}).length, registros.length);
+});
+
 console.log(`\n${total} verificações aprovadas, sem falhas.`);

@@ -344,7 +344,11 @@ function gerarInsights(registros, resumo) {
 
 function filtrarRegistros(registros, filtros = {}) {
   const busca = String(filtros.busca || '').trim().toLocaleLowerCase('pt-BR');
+  const periodoMinutos = Number(filtros.periodoMinutos) || 0;
+  const maisRecente = registros.reduce((maior, r) => Math.max(maior, r.data ? r.data.getTime() : 0), 0);
+  const limitePeriodo = periodoMinutos && maisRecente ? maisRecente - periodoMinutos * 60000 : 0;
   const filtrados = registros.filter((registro) => {
+    if (limitePeriodo && (!registro.data || registro.data.getTime() < limitePeriodo)) return false;
     if (filtros.nivel && registro.nivel !== filtros.nivel) return false;
     if (filtros.categoria && registro.categoria !== filtros.categoria) return false;
     if (filtros.servico && registro.servico !== filtros.servico) return false;
@@ -558,6 +562,7 @@ if (typeof document !== 'undefined') {
     $('texto-log').value = '';
     limparArquivoSelecionado();
     $('painel').classList.add('oculto');
+    $('resumo-analise').classList.add('oculto');
     $('explorador').classList.add('oculto');
     $('exportacao').classList.add('oculto');
     $('lateral-filtros').classList.add('oculto');
@@ -703,6 +708,7 @@ if (typeof document !== 'undefined') {
       categoria: $('filtro-categoria').value,
       servico: $('filtro-servico').value,
       ordenacao: $('ordenacao').value,
+      periodoMinutos: Number($('filtro-periodo').value) || 0,
       soProblemas: $('filtro-problemas').checked
     };
   }
@@ -712,9 +718,56 @@ if (typeof document !== 'undefined') {
     $(id).addEventListener('change', () => { quantidadeVisivel = 100; atualizarExplorador(); });
   }
 
+  $('filtro-periodo').addEventListener('change', () => {
+    quantidadeVisivel = 100;
+    desenharGraficoTempo();
+    atualizarExplorador();
+  });
+
+  $('botao-atualizar').addEventListener('click', () => {
+    if (!todosRegistros.length) return;
+    desenharGraficoTempo();
+    atualizarExplorador();
+  });
+
+  // contagens da lateral: tocar num nível ou fonte aplica o filtro correspondente
+  $('contagem-niveis').addEventListener('click', (evento) => {
+    const botao = evento.target.closest('[data-nivel]');
+    if (!botao) return;
+    $('filtro-nivel').value = $('filtro-nivel').value === botao.dataset.nivel ? '' : botao.dataset.nivel;
+    quantidadeVisivel = 100;
+    atualizarExplorador();
+  });
+  $('lista-fontes').addEventListener('click', (evento) => {
+    const botao = evento.target.closest('[data-fonte]');
+    if (!botao) return;
+    $('filtro-servico').value = $('filtro-servico').value === botao.dataset.fonte ? '' : botao.dataset.fonte;
+    quantidadeVisivel = 100;
+    atualizarExplorador();
+  });
+
+  function desenharContagens(resumo) {
+    $('contagem-niveis').innerHTML = Object.entries(resumo.porNivel)
+      .filter(([, total]) => total > 0)
+      .map(([nivel, total]) => `
+        <button type="button" class="contagem-item" data-nivel="${nivel}" title="Filtrar por ${NIVEIS[nivel].rotulo}">
+          <span class="nivel nivel-${nivel}">${NIVEIS[nivel].rotulo}</span>
+          <span class="contagem-total">${total}</span>
+        </button>`).join('');
+    $('lista-fontes').innerHTML = resumo.servicos.slice(0, 6)
+      .map((item) => `
+        <button type="button" class="contagem-item" data-fonte="${escaparHtml(item.nome)}" title="Filtrar pela fonte ${escaparHtml(item.nome)}">
+          <span class="contagem-nome">${escaparHtml(item.nome)}</span>
+          <span class="contagem-total">${item.total}</span>
+        </button>`).join('');
+  }
+
   function atualizarTudo() {
     const resumo = resumir(todosRegistros);
     $('painel').classList.remove('oculto');
+    $('resumo-analise').classList.remove('oculto');
+    $('origem-grafico').textContent = origemAnalise || 'Registros analisados';
+    desenharContagens(resumo);
     $('explorador').classList.remove('oculto');
     $('exportacao').classList.remove('oculto');
     $('lateral-filtros').classList.remove('oculto');
@@ -773,7 +826,7 @@ if (typeof document !== 'undefined') {
 
   function desenharGraficoTempo() {
     const canvas = $('grafico-tempo');
-    const pontos = agruparPorTempo(todosRegistros, 18);
+    const pontos = agruparPorTempo(filtrarRegistros(todosRegistros, { periodoMinutos: Number($('filtro-periodo').value) || 0 }), 18);
     const contexto = canvas.getContext('2d');
     const larguraCss = canvas.clientWidth || 600;
     const alturaCss = larguraCss < 520 ? 250 : 280;
@@ -798,20 +851,26 @@ if (typeof document !== 'undefined') {
       return;
     }
 
-    const margem = { esquerda: 42, direita: 14, topo: 30, baixo: 42 };
+    const margem = { esquerda: 46, direita: 16, topo: 36, baixo: 46 };
     const largura = Math.max(120, larguraCss - margem.esquerda - margem.direita);
     const altura = alturaCss - margem.topo - margem.baixo;
+    const base = margem.topo + altura;
     const maior = Math.max(...pontos.map((p) => p.total), 1);
     const pico = encontrarPico(pontos);
     const totalGrafico = pontos.reduce((soma, p) => soma + p.total, 0);
     const problemasGrafico = pontos.reduce((soma, p) => soma + p.problemas, 0);
 
+    // eixo de volume: grade horizontal, valores à esquerda e título do eixo
     contexto.font = '13px system-ui';
+    contexto.fillStyle = corSuave;
+    contexto.textAlign = 'left';
+    contexto.fillText('Volume (registros)', margem.esquerda, 18);
     for (let i = 0; i <= 4; i += 1) {
       const valor = Math.round(maior * i / 4);
-      const y = margem.topo + altura - (altura * i / 4);
+      const y = base - (altura * i / 4);
       contexto.strokeStyle = corBorda;
-      contexto.globalAlpha = i === 0 ? 0.9 : 0.45;
+      contexto.globalAlpha = i === 0 ? 0.95 : 0.45;
+      contexto.lineWidth = 1;
       contexto.beginPath();
       contexto.moveTo(margem.esquerda, y);
       contexto.lineTo(margem.esquerda + largura, y);
@@ -821,50 +880,100 @@ if (typeof document !== 'undefined') {
       contexto.textAlign = 'right';
       contexto.fillText(String(valor), margem.esquerda - 8, y + 4);
     }
+    // eixo vertical
+    contexto.strokeStyle = corBorda;
+    contexto.beginPath();
+    contexto.moveTo(margem.esquerda, margem.topo);
+    contexto.lineTo(margem.esquerda, base);
+    contexto.stroke();
 
-    const passo = largura / pontos.length;
-    const larguraBarra = Math.max(7, Math.min(34, passo * 0.68));
-    pontos.forEach((ponto, i) => {
-      const centro = margem.esquerda + passo * i + passo / 2;
-      const x = centro - larguraBarra / 2;
-      const alturaTotal = Math.max(2, (ponto.total / maior) * altura);
-      const alturaProblemas = ponto.total ? (ponto.problemas / ponto.total) * alturaTotal : 0;
-      const yTopo = margem.topo + altura - alturaTotal;
+    // coordenadas da linha de volume ao longo do tempo
+    const coordenadas = pontos.map((ponto, i) => ({
+      ponto,
+      x: pontos.length === 1
+        ? margem.esquerda + largura / 2
+        : margem.esquerda + (largura * i) / (pontos.length - 1),
+      y: base - (ponto.total / maior) * altura
+    }));
 
-      contexto.fillStyle = corPrimaria;
-      contexto.fillRect(x, yTopo, larguraBarra, alturaTotal);
-      if (alturaProblemas > 0) {
+    // área azul sob a linha, como nos exploradores de logs
+    const gradiente = contexto.createLinearGradient(0, margem.topo, 0, base);
+    gradiente.addColorStop(0, corPrimaria);
+    gradiente.addColorStop(1, corPrimaria);
+    contexto.beginPath();
+    coordenadas.forEach(({ x, y }, i) => {
+      if (i === 0) contexto.moveTo(x, y); else contexto.lineTo(x, y);
+    });
+    contexto.lineTo(coordenadas[coordenadas.length - 1].x, base);
+    contexto.lineTo(coordenadas[0].x, base);
+    contexto.closePath();
+    contexto.globalAlpha = 0.38;
+    contexto.fillStyle = gradiente;
+    contexto.fill();
+    contexto.globalAlpha = 1;
+
+    // linha do volume
+    contexto.beginPath();
+    coordenadas.forEach(({ x, y }, i) => {
+      if (i === 0) contexto.moveTo(x, y); else contexto.lineTo(x, y);
+    });
+    contexto.strokeStyle = corPrimaria;
+    contexto.lineWidth = 2.5;
+    contexto.lineJoin = 'round';
+    contexto.lineCap = 'round';
+    contexto.stroke();
+
+    // pontos vermelhos nos intervalos com problemas e marcador do pico
+    coordenadas.forEach(({ ponto, x, y }) => {
+      if (ponto.problemas > 0) {
+        contexto.beginPath();
+        contexto.arc(x, y, 4, 0, Math.PI * 2);
         contexto.fillStyle = corErro;
-        contexto.fillRect(x, margem.topo + altura - alturaProblemas, larguraBarra, alturaProblemas);
+        contexto.fill();
       }
       if (ponto === pico) {
+        contexto.beginPath();
+        contexto.arc(x, y, 6, 0, Math.PI * 2);
         contexto.strokeStyle = corTexto;
         contexto.lineWidth = 2;
-        contexto.strokeRect(x - 2, yTopo - 2, larguraBarra + 4, alturaTotal + 2);
+        contexto.stroke();
         contexto.fillStyle = corTexto;
         contexto.font = '700 13px system-ui';
         contexto.textAlign = 'center';
-        const rotulo = `pico: ${ponto.total}`;
-        const xRotulo = Math.min(Math.max(centro, margem.esquerda + 34), larguraCss - margem.direita - 34);
-        contexto.fillText(rotulo, xRotulo, Math.max(16, yTopo - 9));
+        const xRotulo = Math.min(Math.max(x, margem.esquerda + 34), larguraCss - margem.direita - 34);
+        contexto.fillText(`pico: ${ponto.total}`, xRotulo, Math.max(30, y - 12));
         contexto.font = '13px system-ui';
       }
     });
 
-    const formatoHora = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-    const indicesRotulo = [...new Set([0, Math.floor((pontos.length - 1) / 2), pontos.length - 1])];
+    // eixo de tempo: horários espaçados, sem amontoar no celular
+    const duracaoHoras = (pontos[pontos.length - 1].inicio - pontos[0].inicio) / 3600000;
+    const formatoHora = new Intl.DateTimeFormat('pt-BR', duracaoHoras <= 48
+      ? { hour: '2-digit', minute: '2-digit' }
+      : { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const quantidadeRotulos = Math.min(pontos.length, larguraCss < 520 ? 3 : 5);
+    const indicesRotulo = [...new Set(Array.from({ length: quantidadeRotulos }, (_, i) => (
+      quantidadeRotulos === 1 ? 0 : Math.round((i * (pontos.length - 1)) / (quantidadeRotulos - 1))
+    )))];
     contexto.fillStyle = corSuave;
     indicesRotulo.forEach((i, posicao) => {
-      const centro = margem.esquerda + passo * i + passo / 2;
+      const { x } = coordenadas[i];
+      contexto.strokeStyle = corBorda;
+      contexto.beginPath();
+      contexto.moveTo(x, base);
+      contexto.lineTo(x, base + 5);
+      contexto.stroke();
       contexto.textAlign = posicao === 0 ? 'left' : (posicao === indicesRotulo.length - 1 ? 'right' : 'center');
-      const x = posicao === 0 ? margem.esquerda : (posicao === indicesRotulo.length - 1 ? larguraCss - margem.direita : centro);
-      contexto.fillText(formatoHora.format(pontos[i].inicio), x, alturaCss - 12);
+      const xRotulo = posicao === 0 ? margem.esquerda : (posicao === indicesRotulo.length - 1 ? larguraCss - margem.direita : x);
+      contexto.fillText(formatoHora.format(pontos[i].inicio), xRotulo, alturaCss - 20);
     });
+    contexto.textAlign = 'right';
+    contexto.fillText('tempo', larguraCss - margem.direita, alturaCss - 4);
     contexto.textAlign = 'left';
 
     $('legenda-tempo').innerHTML = `
-      <span class="legenda-item"><span class="legenda-cor legenda-normal"></span>Registros sem problema (${totalGrafico - problemasGrafico})</span>
-      <span class="legenda-item"><span class="legenda-cor legenda-problema"></span>Avisos, erros e críticos (${problemasGrafico})</span>`;
+      <span class="legenda-item"><span class="legenda-cor legenda-normal"></span>Volume de registros (${totalGrafico})</span>
+      <span class="legenda-item"><span class="legenda-cor legenda-problema"></span>Intervalos com avisos, erros ou críticos (${problemasGrafico} problema(s))</span>`;
     $('resumo-pico').innerHTML = `<strong>Pico:</strong> ${pico.total} registro(s) no intervalo iniciado em ${formatarData(pico.inicio)}, sendo ${pico.problemas} problema(s).`;
   }
 
@@ -872,7 +981,9 @@ if (typeof document !== 'undefined') {
 
   function atualizarExplorador() {
     registrosFiltrados = filtrarRegistros(todosRegistros, filtrosAtuais());
-    $('contador-filtro').textContent = `${registrosFiltrados.length} de ${todosRegistros.length} registro(s)`;
+    $('contador-filtro').textContent = registrosFiltrados.length === todosRegistros.length
+      ? `${registrosFiltrados.length} logs encontrados`
+      : `${registrosFiltrados.length} logs encontrados (de ${todosRegistros.length})`;
     const visiveis = registrosFiltrados.slice(0, quantidadeVisivel);
     $('lista-registros').innerHTML = visiveis.length ? `
       <table class="tabela-registros">
