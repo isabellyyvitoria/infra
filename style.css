@@ -323,3 +323,84 @@ canvas{border-radius:7px}
   .tabela-registros td.mensagem{font-size:12px;line-height:1.4}
   .nivel::before{width:7px;height:7px;margin-right:4px}
 }
+
+/* v10 — primeira tela é só o explorador da referência, denso e sem sobreposição */
+body{font-size:13.5px;line-height:1.4}
+.barra-topo{height:46px;padding:6px 14px;display:flex;flex-wrap:nowrap;align-items:center;gap:12px}
+.topo-titulo{flex:1 1 auto;min-width:0}
+.barra-titulo{display:block;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topo-acoes{flex:0 0 auto;margin-left:auto;display:flex;flex-wrap:nowrap;align-items:center;gap:7px}
+.botao-barra{min-height:32px;padding:5px 10px;font-size:13px}
+.periodo-rotulo select{min-height:32px;padding:5px 24px 5px 9px;font-size:13px}
+#botao-tema{width:32px;min-height:32px}
+.folha{max-width:1500px;padding:10px 14px 22px}
+.barra-filtro{margin:0 0 10px}
+.barra-filtro input[type="search"]{min-height:34px;padding:7px 11px;font-size:13.5px}
+.espaco-trabalho{grid-template-columns:208px minmax(0,1fr);gap:10px}
+.lateral{top:56px;padding:10px 12px}
+.botao-filtros{display:none!important}
+.lateral-conteudo{display:block!important;margin-top:0}
+.lateral h2{font-size:14px;margin:0 0 6px}
+.filtro-grupo{margin-top:9px;padding:9px 0 1px}
+.filtro-grupo h3{font-size:13px;margin:0 0 6px}
+.contagem-lista{margin-bottom:6px}
+.contagem-item{min-height:26px;padding:3px 5px;font-size:13px}
+.filtro-item{margin-bottom:8px}
+.lateral select{padding:6px 8px;font-size:13px}
+.secao{margin-bottom:10px;padding:10px 12px}
+.grafico-principal{padding:8px 10px 6px}
+.grafico-cabecalho-linha{margin-bottom:4px}
+.grafico-cabecalho-linha h2{font-size:13px;color:var(--texto-suave);font-weight:600}
+.origem-grafico{font-size:11px}
+.legenda-grafico{margin:4px 0 0;font-size:11.5px;gap:2px 12px}
+.resumo-pico{display:none}
+#explorador{padding:8px 10px}
+#explorador h2{font-size:15px;margin:0 0 4px}
+.tabela-registros{font-size:12.5px}
+.tabela-registros th{font-size:11.5px;padding:5px 7px}
+.tabela-registros td{padding:4px 7px;line-height:1.32}
+.tabela-registros td.mensagem{font-size:12.5px;line-height:1.32}
+.tabela-registros td.fonte .nota{font-size:11px}
+.tabela-registros details{margin-top:1px}
+.tabela-registros summary{font-size:11px}
+.acoes-discretas{margin:2px 0 12px;font-size:13px;color:var(--texto-suave)}
+.acoes-discretas a{color:var(--texto-suave)}
+@media (max-width:860px){
+  .barra-topo{height:42px;padding:5px 9px;gap:8px}
+  .barra-titulo{font-size:14.5px}
+  .topo-acoes{gap:5px}
+  .botao-barra{min-height:30px;padding:4px 7px;font-size:12px}
+  .periodo-rotulo select{width:104px;min-height:30px;padding:4px 20px 4px 7px;font-size:12px}
+  #botao-tema{width:30px;min-height:30px}
+  .folha{padding:8px 8px 18px}
+  .barra-filtro{margin-bottom:8px}
+  .barra-filtro input[type="search"]{min-height:34px;font-size:13.5px}
+  .espaco-trabalho{display:grid;grid-template-columns:104px minmax(0,1fr);gap:8px;align-items:start}
+  .principal{display:block;min-width:0}
+  .lateral{order:initial;position:static;padding:8px 8px;margin-bottom:0}
+  .lateral h2{font-size:12.5px}
+  .filtro-grupo{margin-top:7px;padding-top:7px}
+  .filtro-grupo h3{font-size:11.5px;margin-bottom:4px}
+  .contagem-item{min-height:23px;padding:2px 3px;font-size:11.5px;gap:5px}
+  .contagem-total{font-size:11px}
+  .filtro-rotulo{display:none}
+  .lateral select{padding:5px 4px;font-size:11.5px}
+  .lateral .caixa-selecao{font-size:11px;gap:5px;line-height:1.3}
+  .lateral .caixa-selecao input{width:14px;height:14px;margin-top:1px}
+  .secao{padding:8px;margin-bottom:8px}
+  .grafico-principal{padding:6px 7px 5px}
+  .grafico-cabecalho-linha h2{font-size:12px}
+  .origem-grafico{font-size:10px}
+  .legenda-grafico{font-size:10.5px;line-height:1.35}
+  #explorador{padding:7px}
+  #explorador h2{font-size:13.5px}
+  .tabela-registros{font-size:11.5px}
+  .tabela-registros th{font-size:10px;padding:4px 4px}
+  .tabela-registros td{padding:4px 4px;line-height:1.3}
+  .tabela-registros th:first-child,.tabela-registros td.hora{width:52px}
+  .tabela-registros th:nth-child(2),.tabela-registros td.fonte{width:46px}
+  .tabela-registros td.hora{font-size:10.5px}
+  .tabela-registros td.fonte{font-size:10.5px}
+  .tabela-registros td.mensagem{font-size:11.5px;line-height:1.32}
+  .tabela-registros summary{font-size:10.5px}
+}

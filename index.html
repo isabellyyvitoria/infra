@@ -5,13 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Explorador e analisador de logs no navegador: importe ou cole registros, veja o gráfico de volume, filtre e exporte um relatório. Nenhum dado sai do seu aparelho.">
   <title>Explorador de Logs — Analisador de Logs</title>
-  <link rel="stylesheet" href="style.css?v=9">
+  <link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
   <header class="barra-topo">
     <div class="topo-titulo">
       <span class="barra-titulo">Explorador de Logs</span>
-      <span class="topo-subtitulo">Analisador de Logs</span>
     </div>
     <div class="topo-acoes">
       <button id="botao-atualizar" class="botao-barra" type="button">↻ Atualizar</button>
@@ -31,8 +30,6 @@
     <div class="barra-filtro">
       <label class="busca-rotulo" for="filtro-busca">Filtrar logs</label>
       <input id="filtro-busca" type="search" placeholder="Filtrar logs">
-      <a class="botao-ancora" href="#colocar-log">Enviar log</a>
-      <a class="botao-ancora botao-ancora-primario" href="#exportacao">Exportar</a>
     </div>
 
     <div class="espaco-trabalho">
@@ -82,10 +79,10 @@
       <main class="principal">
         <section id="painel" class="secao grafico-principal oculto" aria-labelledby="titulo-volume">
           <div class="grafico-cabecalho-linha">
-            <h2 id="titulo-volume">Volume ao longo do tempo</h2>
+            <h2 id="titulo-volume">Volume</h2>
             <span id="origem-grafico" class="origem-grafico">Exemplo fictício</span>
           </div>
-          <canvas id="grafico-tempo" height="280" role="img" aria-label="Gráfico de área azul do volume de registros ao longo do tempo, com eixo de volume, eixo de tempo, problemas em vermelho e pico identificado"></canvas>
+          <canvas id="grafico-tempo" height="172" role="img" aria-label="Gráfico de área azul do volume de registros ao longo do tempo, com eixo de volume, eixo de tempo, problemas em vermelho e pico identificado"></canvas>
           <p id="legenda-tempo" class="legenda-grafico"></p>
           <p id="resumo-pico" class="resumo-pico"></p>
         </section>
@@ -96,7 +93,12 @@
           <p class="acoes"><button id="botao-mais" class="oculto" type="button">Mostrar mais registros</button></p>
         </section>
 
-        <section id="resumo-analise" class="secao oculto" aria-labelledby="titulo-resumo">
+      </main>
+    </div>
+
+    <p class="acoes-discretas"><a href="#colocar-log">Enviar outro log</a> · <a href="#exportacao">Exportar</a></p>
+
+    <section id="resumo-analise" class="secao oculto" aria-labelledby="titulo-resumo">
           <h2 id="titulo-resumo">Resumo da análise</h2>
           <p class="estado-linha">Período do log: <span id="periodo-log"></span></p>
           <div id="indicadores"></div>
@@ -120,9 +122,6 @@
           <p class="nota">Números, endereços IP e e-mails são agrupados para mostrar o padrão por trás da repetição.</p>
           <div id="repetidas"></div>
         </section>
-      </main>
-    </div>
-
     <p class="frase">Transformando registros técnicos em informações mais claras para quem precisa investigar.</p>
     <p class="nota">Cole ou importe um arquivo de log. A análise é feita no seu navegador e o arquivo não é enviado para nenhum servidor. Ao abrir a página, um exemplo fictício é carregado e identificado para você conferir o funcionamento antes de enviar o seu log.</p>
 
@@ -215,6 +214,6 @@
     </p>
   </div>
 
-  <script src="script.js?v=9"></script>
+  <script src="script.js?v=10"></script>
 </body>
 </html>
