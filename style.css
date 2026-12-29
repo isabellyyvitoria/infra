@@ -236,3 +236,90 @@ td code{font-family:Consolas,"Courier New",monospace;font-size:14px;overflow-wra
   .grafico-principal{padding:14px 12px 12px}
   .tabela-registros td.mensagem{font-size:14.5px}
 }
+
+/* proporções densas da referência: topo curto, lateral estreita, gráfico largo e tabela compacta */
+.barra-topo{padding:8px 18px;flex-wrap:nowrap;gap:16px}
+.topo-titulo{flex:0 1 auto}
+.barra-titulo{font-size:17px;line-height:1.2;white-space:nowrap}
+.topo-subtitulo{display:none}
+.topo-acoes{margin-left:auto;flex-wrap:nowrap;gap:8px}
+.botao-barra{min-height:36px;padding:6px 12px;font-size:13.5px;border-radius:7px;white-space:nowrap}
+.periodo-rotulo{font-size:0;gap:0}
+.periodo-rotulo select{min-height:36px;padding:6px 28px 6px 10px;font-size:13.5px;border-radius:7px}
+#botao-tema{width:36px;padding:0;font-size:0}
+#botao-tema::before{content:"◐";font-size:16px;line-height:1}
+.folha{max-width:1460px;padding:12px 18px 24px}
+.barra-filtro{gap:8px;margin:0 0 12px}
+.barra-filtro input[type="search"]{min-height:38px;padding:8px 12px;font-size:14px;border-radius:7px}
+.botao-ancora{min-height:38px;padding:7px 14px;font-size:13.5px;border-radius:7px}
+.espaco-trabalho{grid-template-columns:220px minmax(0,1fr);gap:12px}
+.lateral{top:65px;padding:12px;border-radius:10px}
+.lateral h2{font-size:15px;margin-bottom:8px}
+.filtro-grupo{padding:10px 0 2px;margin-top:10px}
+.filtro-grupo h3{font-size:14px;margin-bottom:8px}
+.contagem-lista{margin-bottom:8px}
+.contagem-item{min-height:30px;padding:4px 6px;font-size:13.5px}
+.filtro-item{margin-bottom:10px}
+.filtro-rotulo{font-size:13px;margin-bottom:4px}
+.lateral select{padding:8px 10px;font-size:14px;border-radius:7px}
+.lateral .caixa-selecao{font-size:13.5px;gap:8px}
+.lateral .caixa-selecao input{width:16px;height:16px}
+.secao{border-radius:10px;margin-bottom:12px;padding:12px 14px}
+.grafico-principal{padding:10px 12px 8px}
+.grafico-cabecalho-linha{margin-bottom:6px;flex-wrap:nowrap}
+.grafico-cabecalho-linha h2{font-size:15px;white-space:nowrap}
+.origem-grafico{font-size:11.5px;border:0;background:transparent;padding:0;white-space:nowrap}
+canvas{border-radius:7px}
+.legenda-grafico{gap:4px 14px;margin:6px 0 2px;font-size:12.5px}
+.resumo-pico{margin-top:2px;font-size:13px}
+#explorador h2{font-size:16px;margin-bottom:6px}
+.tabela-registros{font-size:13.5px;margin:0}
+.tabela-registros th{font-size:12px;padding:6px 8px}
+.tabela-registros td{padding:6px 8px;line-height:1.4}
+.tabela-registros td.mensagem{font-size:13px;line-height:1.4}
+.tabela-registros td.fonte .nota{font-size:12px;margin:0}
+.tabela-registros details{margin-top:3px}
+.tabela-registros summary{font-size:12px}
+.tabela-registros pre{font-size:12px;padding:7px;margin-top:5px}
+@media (max-width:860px){
+  .barra-topo{padding:7px 10px;gap:8px}
+  .barra-titulo{font-size:15px}
+  .topo-acoes{gap:6px}
+  .botao-barra{min-height:34px;padding:5px 8px;font-size:12.5px}
+  .periodo-rotulo select{width:108px;min-height:34px;padding:5px 22px 5px 8px;font-size:12.5px}
+  #botao-tema{width:34px}
+  .folha{padding:8px 10px 20px}
+  .barra-filtro{margin-bottom:8px;flex-wrap:nowrap}
+  .barra-filtro input[type="search"]{flex:1 1 auto;min-height:40px;padding:8px 11px;font-size:14px}
+  .botao-ancora{display:none}
+  .espaco-trabalho{display:flex;flex-direction:column;gap:0}
+  .principal{display:contents}
+  #painel{order:1}
+  #explorador{order:2}
+  .lateral{order:3;position:static;padding:8px;margin-bottom:12px}
+  #resumo-analise{order:4}
+  .secao{padding:10px;margin-bottom:10px}
+  .grafico-principal{padding:8px 8px 6px}
+  .grafico-cabecalho-linha h2{font-size:14px}
+  .origem-grafico{font-size:11px}
+  .legenda-grafico{font-size:11.5px;gap:2px 10px;margin-top:5px}
+  .resumo-pico{display:none}
+  .botao-filtros{min-height:38px;padding:7px 12px;font-size:14px}
+  .lateral-conteudo{margin-top:10px}
+  #explorador h2{font-size:15px}
+  .rolagem-tabela{overflow:visible}
+  .tabela-registros{display:table;table-layout:fixed;font-size:12.5px}
+  .tabela-registros thead{display:table-header-group}
+  .tabela-registros tbody{display:table-row-group}
+  .tabela-registros tr{display:table-row;border:0;background:transparent}
+  .tabela-registros td{display:table-cell;width:auto!important;min-width:0!important;padding:6px 5px;border-bottom:1px solid var(--borda-clara)}
+  .tabela-registros td::before{display:none}
+  .tabela-registros th{padding:5px;font-size:11px}
+  .tabela-registros th:first-child,.tabela-registros td.hora{width:76px}
+  .tabela-registros th:nth-child(2),.tabela-registros td.fonte{width:64px}
+  .tabela-registros td.hora{white-space:normal;font-size:11.5px;line-height:1.35}
+  .tabela-registros td.fonte{font-size:11.5px;line-height:1.35}
+  .tabela-registros td.fonte .nota{display:none}
+  .tabela-registros td.mensagem{font-size:12px;line-height:1.4}
+  .nivel::before{width:7px;height:7px;margin-right:4px}
+}

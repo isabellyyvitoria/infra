@@ -829,7 +829,7 @@ if (typeof document !== 'undefined') {
     const pontos = agruparPorTempo(filtrarRegistros(todosRegistros, { periodoMinutos: Number($('filtro-periodo').value) || 0 }), 18);
     const contexto = canvas.getContext('2d');
     const larguraCss = canvas.clientWidth || 600;
-    const alturaCss = larguraCss < 520 ? 250 : 280;
+    const alturaCss = larguraCss < 520 ? 190 : 235;
     const escala = window.devicePixelRatio || 1;
     canvas.width = larguraCss * escala;
     canvas.height = alturaCss * escala;
@@ -851,7 +851,7 @@ if (typeof document !== 'undefined') {
       return;
     }
 
-    const margem = { esquerda: 46, direita: 16, topo: 36, baixo: 46 };
+    const margem = { esquerda: 38, direita: 10, topo: 22, baixo: 32 };
     const largura = Math.max(120, larguraCss - margem.esquerda - margem.direita);
     const altura = alturaCss - margem.topo - margem.baixo;
     const base = margem.topo + altura;
@@ -861,10 +861,8 @@ if (typeof document !== 'undefined') {
     const problemasGrafico = pontos.reduce((soma, p) => soma + p.problemas, 0);
 
     // eixo de volume: grade horizontal, valores à esquerda e título do eixo
-    contexto.font = '13px system-ui';
+    contexto.font = '11px system-ui';
     contexto.fillStyle = corSuave;
-    contexto.textAlign = 'left';
-    contexto.fillText('Volume (registros)', margem.esquerda, 18);
     for (let i = 0; i <= 4; i += 1) {
       const valor = Math.round(maior * i / 4);
       const y = base - (altura * i / 4);
@@ -938,11 +936,11 @@ if (typeof document !== 'undefined') {
         contexto.lineWidth = 2;
         contexto.stroke();
         contexto.fillStyle = corTexto;
-        contexto.font = '700 13px system-ui';
+        contexto.font = '700 11px system-ui';
         contexto.textAlign = 'center';
         const xRotulo = Math.min(Math.max(x, margem.esquerda + 34), larguraCss - margem.direita - 34);
-        contexto.fillText(`pico: ${ponto.total}`, xRotulo, Math.max(30, y - 12));
-        contexto.font = '13px system-ui';
+        contexto.fillText(`pico: ${ponto.total}`, xRotulo, Math.max(14, y - 10));
+        contexto.font = '11px system-ui';
       }
     });
 
@@ -965,10 +963,8 @@ if (typeof document !== 'undefined') {
       contexto.stroke();
       contexto.textAlign = posicao === 0 ? 'left' : (posicao === indicesRotulo.length - 1 ? 'right' : 'center');
       const xRotulo = posicao === 0 ? margem.esquerda : (posicao === indicesRotulo.length - 1 ? larguraCss - margem.direita : x);
-      contexto.fillText(formatoHora.format(pontos[i].inicio), xRotulo, alturaCss - 20);
+      contexto.fillText(formatoHora.format(pontos[i].inicio), xRotulo, alturaCss - 10);
     });
-    contexto.textAlign = 'right';
-    contexto.fillText('tempo', larguraCss - margem.direita, alturaCss - 4);
     contexto.textAlign = 'left';
 
     $('legenda-tempo').innerHTML = `
@@ -1064,7 +1060,7 @@ if (typeof document !== 'undefined') {
   });
   // Exemplo fictício inicial: mostra os gráficos sem fingir que são dados reais.
   $('texto-log').value = EXEMPLO_LOG;
-  analisarTexto(EXEMPLO_LOG, 'Exemplo fictício carregado automaticamente', {
+  analisarTexto(EXEMPLO_LOG, 'Exemplo fictício', {
     rolar: false,
     aviso: 'Exemplo fictício carregado para você conferir os gráficos. Cole ou importe o seu log para substituir estes registros.'
   });

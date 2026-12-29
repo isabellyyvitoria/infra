@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Explorador e analisador de logs no navegador: importe ou cole registros, veja o gráfico de volume, filtre e exporte um relatório. Nenhum dado sai do seu aparelho.">
   <title>Explorador de Logs — Analisador de Logs</title>
-  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
   <header class="barra-topo">
@@ -14,7 +14,7 @@
       <span class="topo-subtitulo">Analisador de Logs</span>
     </div>
     <div class="topo-acoes">
-      <button id="botao-atualizar" class="botao-barra" type="button">Atualizar</button>
+      <button id="botao-atualizar" class="botao-barra" type="button">↻ Atualizar</button>
       <label class="periodo-rotulo" for="filtro-periodo">Período
         <select id="filtro-periodo" aria-label="Período dos registros exibidos">
           <option value="">Todo o período</option>
@@ -30,7 +30,7 @@
   <div class="folha">
     <div class="barra-filtro">
       <label class="busca-rotulo" for="filtro-busca">Filtrar logs</label>
-      <input id="filtro-busca" type="search" placeholder="Filtrar logs: erro, IP, serviço, código HTTP...">
+      <input id="filtro-busca" type="search" placeholder="Filtrar logs">
       <a class="botao-ancora" href="#colocar-log">Enviar log</a>
       <a class="botao-ancora botao-ancora-primario" href="#exportacao">Exportar</a>
     </div>
@@ -215,6 +215,6 @@
     </p>
   </div>
 
-  <script src="script.js?v=8"></script>
+  <script src="script.js?v=9"></script>
 </body>
 </html>
