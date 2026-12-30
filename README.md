@@ -6,9 +6,9 @@ Painel para organizar os servidores e equipamentos de uma empresa — matriz e f
 
 ## Demonstração
 
-**[▶ Acessar a Central de Infraestrutura](https://isabellyyvitoria.github.io/logs/)**
+**[▶ Acessar a Central de Infraestrutura](https://isabellyyvitoria.github.io/infra/)**
 
-Repositório: [github.com/isabellyyvitoria/logs](https://github.com/isabellyyvitoria/logs)
+Repositório: [github.com/isabellyyvitoria/infra](https://github.com/isabellyyvitoria/infra)
 
 ## O problema
 
